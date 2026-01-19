@@ -1,0 +1,141 @@
+import Foundation
+import SwiftData
+
+@Model
+final class Email {
+    @Attribute(.unique) var gmailMessageId: String
+    var threadId: String?
+    var historyId: String?
+    var snippet: String?
+    var internalDate: Date?
+
+    // Parsed headers
+    var fromAddress: String?
+    var fromName: String?
+    var toAddresses: [String]
+    var ccAddresses: [String]
+    var bccAddresses: [String]
+    var subject: String?
+    var replyTo: String?
+
+    // Body content
+    var bodyPlainText: String?
+    var bodyHTML: String?
+
+    // State
+    var isStarred: Bool
+    var isRead: Bool
+    var labelIds: [String]
+
+    // Feed assignment
+    var feedId: UUID?
+
+    // Relationships
+    var thread: EmailThread?
+    var feed: Feed?
+    @Relationship(deleteRule: .cascade, inverse: \Attachment.email)
+    var attachments: [Attachment]
+
+    init(
+        gmailMessageId: String,
+        threadId: String? = nil,
+        historyId: String? = nil,
+        snippet: String? = nil,
+        internalDate: Date? = nil,
+        fromAddress: String? = nil,
+        fromName: String? = nil,
+        toAddresses: [String] = [],
+        ccAddresses: [String] = [],
+        bccAddresses: [String] = [],
+        subject: String? = nil,
+        replyTo: String? = nil,
+        bodyPlainText: String? = nil,
+        bodyHTML: String? = nil,
+        isStarred: Bool = false,
+        isRead: Bool = false,
+        labelIds: [String] = [],
+        feedId: UUID? = nil
+    ) {
+        self.gmailMessageId = gmailMessageId
+        self.threadId = threadId
+        self.historyId = historyId
+        self.snippet = snippet
+        self.internalDate = internalDate
+        self.fromAddress = fromAddress
+        self.fromName = fromName
+        self.toAddresses = toAddresses
+        self.ccAddresses = ccAddresses
+        self.bccAddresses = bccAddresses
+        self.subject = subject
+        self.replyTo = replyTo
+        self.bodyPlainText = bodyPlainText
+        self.bodyHTML = bodyHTML
+        self.isStarred = isStarred
+        self.isRead = isRead
+        self.labelIds = labelIds
+        self.feedId = feedId
+        self.attachments = []
+    }
+
+    var senderDisplayName: String {
+        fromName ?? fromAddress ?? "Unknown"
+    }
+
+    var hasAttachments: Bool {
+        !attachments.isEmpty
+    }
+
+    var category: GmailCategory? {
+        if labelIds.contains("CATEGORY_PRIMARY") {
+            return .primary
+        } else if labelIds.contains("CATEGORY_PROMOTIONS") {
+            return .promotions
+        } else if labelIds.contains("CATEGORY_SOCIAL") {
+            return .social
+        } else if labelIds.contains("CATEGORY_UPDATES") {
+            return .updates
+        }
+        return nil
+    }
+
+    var isUserRecipient: Bool {
+        // This would be set based on the current user's email address
+        false
+    }
+}
+
+enum GmailCategory: String, CaseIterable, Identifiable {
+    case primary = "CATEGORY_PRIMARY"
+    case promotions = "CATEGORY_PROMOTIONS"
+    case social = "CATEGORY_SOCIAL"
+    case updates = "CATEGORY_UPDATES"
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .primary: return "Primary"
+        case .promotions: return "Promotions"
+        case .social: return "Social"
+        case .updates: return "Updates"
+        }
+    }
+
+    var iconName: String {
+        switch self {
+        case .primary: return "person.fill"
+        case .promotions: return "cart.fill"
+        case .social: return "bubble.left.and.bubble.right.fill"
+        case .updates: return "megaphone.fill"
+        }
+    }
+
+    var color: String {
+        switch self {
+        case .primary: return "007AFF"
+        case .promotions: return "34C759"
+        case .social: return "AF52DE"
+        case .updates: return "FF9500"
+        }
+    }
+}

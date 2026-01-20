@@ -1,7 +1,11 @@
 import Foundation
 
 actor GmailService {
+    #if DEBUG
+    private let baseURL = "http://localhost:3001/gmail/v1"
+    #else
     private let baseURL = "https://gmail.googleapis.com/gmail/v1"
+    #endif
     private var accessToken: String
     private let session: URLSession
 
@@ -202,7 +206,22 @@ actor GmailService {
         var mutableRequest = request
         mutableRequest.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
 
+        #if DEBUG
+        NSLog("🌐 [GmailService] Making request to: \(mutableRequest.url?.absoluteString ?? "unknown")")
+        NSLog("🔑 [GmailService] Authorization: Bearer \(accessToken.prefix(20))...")
+        #endif
+
         let (data, response) = try await session.data(for: mutableRequest)
+
+        #if DEBUG
+        NSLog("📥 [GmailService] Received response, status: \((response as? HTTPURLResponse)?.statusCode ?? -1)")
+        NSLog("📊 [GmailService] Data size: \(data.count) bytes")
+        if let httpResponse = response as? HTTPURLResponse, httpResponse.statusCode == 200 {
+            if let jsonString = String(data: data, encoding: .utf8) {
+                NSLog("📋 [GmailService] Response preview: \(String(jsonString.prefix(200)))")
+            }
+        }
+        #endif
 
         guard let httpResponse = response as? HTTPURLResponse else {
             throw GmailError.invalidResponse
@@ -210,7 +229,18 @@ actor GmailService {
 
         switch httpResponse.statusCode {
         case 200...299:
-            return try JSONDecoder().decode(T.self, from: data)
+            do {
+                let decoded = try JSONDecoder().decode(T.self, from: data)
+                #if DEBUG
+                NSLog("✅ [GmailService] Successfully decoded response")
+                #endif
+                return decoded
+            } catch {
+                #if DEBUG
+                NSLog("❌ [GmailService] JSON decode error: \(error)")
+                #endif
+                throw error
+            }
         case 401:
             throw GmailError.unauthorized
         case 429:

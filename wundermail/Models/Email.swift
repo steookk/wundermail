@@ -12,9 +12,9 @@ final class Email {
     // Parsed headers
     var fromAddress: String?
     var fromName: String?
-    var toAddresses: [String]
-    var ccAddresses: [String]
-    var bccAddresses: [String]
+    private var toAddressesData: Data?
+    private var ccAddressesData: Data?
+    private var bccAddressesData: Data?
     var subject: String?
     var replyTo: String?
 
@@ -25,14 +25,35 @@ final class Email {
     // State
     var isStarred: Bool
     var isRead: Bool
-    var labelIds: [String]
+    private var labelIdsData: Data?
+
+    // Computed properties for array access
+    var toAddresses: [String] {
+        get { (try? JSONDecoder().decode([String].self, from: toAddressesData ?? Data())) ?? [] }
+        set { toAddressesData = try? JSONEncoder().encode(newValue) }
+    }
+
+    var ccAddresses: [String] {
+        get { (try? JSONDecoder().decode([String].self, from: ccAddressesData ?? Data())) ?? [] }
+        set { ccAddressesData = try? JSONEncoder().encode(newValue) }
+    }
+
+    var bccAddresses: [String] {
+        get { (try? JSONDecoder().decode([String].self, from: bccAddressesData ?? Data())) ?? [] }
+        set { bccAddressesData = try? JSONEncoder().encode(newValue) }
+    }
+
+    var labelIds: [String] {
+        get { (try? JSONDecoder().decode([String].self, from: labelIdsData ?? Data())) ?? [] }
+        set { labelIdsData = try? JSONEncoder().encode(newValue) }
+    }
 
     // Feed assignment
     var feedId: UUID?
 
     // Relationships
     var thread: EmailThread?
-    var feed: Feed?
+    @Relationship var feed: Feed?
     @Relationship(deleteRule: .cascade, inverse: \Attachment.email)
     var attachments: [Attachment]
 
@@ -63,16 +84,16 @@ final class Email {
         self.internalDate = internalDate
         self.fromAddress = fromAddress
         self.fromName = fromName
-        self.toAddresses = toAddresses
-        self.ccAddresses = ccAddresses
-        self.bccAddresses = bccAddresses
+        self.toAddressesData = try? JSONEncoder().encode(toAddresses)
+        self.ccAddressesData = try? JSONEncoder().encode(ccAddresses)
+        self.bccAddressesData = try? JSONEncoder().encode(bccAddresses)
         self.subject = subject
         self.replyTo = replyTo
         self.bodyPlainText = bodyPlainText
         self.bodyHTML = bodyHTML
         self.isStarred = isStarred
         self.isRead = isRead
-        self.labelIds = labelIds
+        self.labelIdsData = try? JSONEncoder().encode(labelIds)
         self.feedId = feedId
         self.attachments = []
     }

@@ -4,13 +4,27 @@ This document provides deep technical documentation of WunderMail's architecture
 
 ## Table of Contents
 
-1. [Project Structure](#project-structure)
-2. [Architecture Overview](#architecture-overview)
-3. [Data Layer](#data-layer)
-4. [Service Layer](#service-layer)
-5. [Presentation Layer](#presentation-layer)
-6. [Design Decisions](#design-decisions)
-7. [Platform Considerations](#platform-considerations)
+1. [Workflow Rules](#workflow-rules)
+2. [Project Structure](#project-structure)
+3. [Architecture Overview](#architecture-overview)
+4. [Data Layer](#data-layer)
+5. [Service Layer](#service-layer)
+6. [Presentation Layer](#presentation-layer)
+7. [Design Decisions](#design-decisions)
+8. [Platform Considerations](#platform-considerations)
+
+---
+
+## Workflow Rules
+
+### Task Tracking
+
+When the user provides one or more tasks to be done, **always add them to `TODO.md` first** before starting work or writing a plan. This ensures all tasks are tracked and nothing is forgotten.
+
+The TODO.md file has three sections:
+- **In Progress** - Tasks currently being worked on
+- **Pending** - Tasks queued for future work
+- **Completed** - Finished tasks (move here when done)
 
 ---
 
@@ -540,3 +554,216 @@ Only view wrappers and platform-specific features differ.
 - Services throw typed errors (`GmailError`, `KeychainError`)
 - AppState catches and surfaces via `errorMessage: String?`
 - Views show alerts when `errorMessage` is non-nil
+
+---
+
+## Debugging
+
+### NSLog Debug Statements
+
+WunderMail uses `NSLog` statements with emoji prefixes for debugging. These are conditionally compiled and only appear in DEBUG builds.
+
+**Emoji Prefix Conventions:**
+| Emoji | Meaning |
+|-------|---------|
+| 📧 | Email operations |
+| 📬 | Inbox/feed operations |
+| 🔍 | Search/query operations |
+| 📥 | Fetch/download operations |
+| ✅ | Success/completion |
+| ❌ | Error/failure |
+
+**Example:**
+```swift
+#if DEBUG
+NSLog("📥 Fetching message: \(messageId)")
+#endif
+```
+
+### Viewing Logs
+
+**Console.app (Recommended):**
+1. Open Console.app
+2. Select your Mac or connected device
+3. Filter by process: `wundermail`
+4. Look for NSLog messages with emoji prefixes
+
+**Terminal:**
+```bash
+# Stream logs in real-time
+log stream --predicate 'process == "wundermail"' --level debug
+
+# View recent logs
+log show --predicate 'process == "wundermail"' --last 5m
+```
+
+### Debug Build Configuration
+
+Debug-specific code is wrapped in `#if DEBUG` blocks:
+- NSLog debug statements
+- Mock API endpoint configuration (localhost)
+- Additional validation checks
+
+---
+
+## UI Automation with osascript (Experimental)
+
+WunderMail can be controlled via AppleScript/osascript for automated testing. This approach is **experimental** - coordinate mapping between UI elements and screen positions can be unreliable.
+
+### Prerequisites
+
+1. **Accessibility permissions**: System Preferences > Privacy & Security > Accessibility > Enable for Terminal
+2. **cliclick** (optional, for mouse operations): `brew install cliclick`
+
+### Basic Operations
+
+**Launch the app:**
+```bash
+open "/path/to/DerivedData/.../Debug/wundermail.app"
+```
+
+**Check if running:**
+```bash
+osascript -e 'tell application "System Events" to get name of every process whose background only is false'
+```
+
+**Get UI hierarchy:**
+```bash
+osascript -e '
+tell application "System Events"
+    tell process "wundermail"
+        get entire contents of window 1
+    end tell
+end tell
+'
+```
+
+**Click on a UI element:**
+```bash
+osascript -e '
+tell application "System Events"
+    tell process "wundermail"
+        click static text "Mom" of UI element 1 of scroll area 1 of scroll area 1 of group 2 of splitter group 1 of group 1 of window 1
+    end tell
+end tell
+'
+```
+
+**Get element position:**
+```bash
+osascript -e '
+tell application "System Events"
+    tell process "wundermail"
+        set el to static text "Mom" of UI element 1 of scroll area 1 of scroll area 1 of group 2 of splitter group 1 of group 1 of window 1
+        return {position of el, size of el}
+    end tell
+end tell
+'
+```
+
+**Keyboard navigation:**
+```bash
+osascript -e '
+tell application "System Events"
+    tell process "wundermail"
+        set frontmost to true
+        key code 125 -- down arrow
+    end tell
+end tell
+'
+```
+
+### Taking Screenshots
+
+```bash
+# Full screen with app in front
+osascript -e 'tell application "wundermail" to activate'
+sleep 0.3
+screencapture -x /tmp/screenshot.png
+```
+
+### Drag and Drop (using cliclick)
+
+```bash
+# Install cliclick first: brew install cliclick
+
+# Drag from (x1,y1) to (x2,y2)
+cliclick dd:300,500 du:600,500
+
+# Slow drag with delay between moves
+cliclick -e 100 dd:300,500 m:400,500 m:500,500 du:600,500
+```
+
+### Known Limitations
+
+1. **Coordinate mapping is unreliable**: Screen coordinates from `position of` may not match actual clickable areas
+2. **Double-click is tricky**: Two rapid `click` commands may not register as double-click
+3. **Drag-and-drop across SwiftUI views**: May not trigger proper drop handlers
+4. **Window focus**: Operations may accidentally target other windows if coordinates are off
+
+### Troubleshooting
+
+- Always call `tell application "wundermail" to activate` before operations
+- Use `get entire contents of window 1` to explore the UI hierarchy
+- Take screenshots to verify the current window state
+- Add `delay 0.3` between operations for reliability
+
+---
+
+## Custom UTI: com.wundermail.email
+
+WunderMail defines a custom Uniform Type Identifier (UTI) for drag-and-drop operations between feed columns.
+
+### Purpose
+
+The `com.wundermail.email` UTI is used by `EmailTransferable` (in `Utilities/EmailTransferable.swift`) to enable dragging emails between feeds. When an email is dragged, it's encoded as this custom type so the drop target knows how to handle it.
+
+### Implementation
+
+**EmailTransferable.swift:**
+```swift
+extension UTType {
+    static var emailTransferable: UTType {
+        UTType(exportedAs: "com.wundermail.email")
+    }
+}
+
+struct EmailTransferable: Transferable, Codable {
+    static var transferRepresentation: some TransferRepresentation {
+        CodableRepresentation(contentType: .emailTransferable)
+    }
+}
+```
+
+**Info.plist Declaration (required):**
+```xml
+<key>UTExportedTypeDeclarations</key>
+<array>
+    <dict>
+        <key>UTTypeIdentifier</key>
+        <string>com.wundermail.email</string>
+        <key>UTTypeDescription</key>
+        <string>WunderMail Email</string>
+        <key>UTTypeConformsTo</key>
+        <array>
+            <string>public.data</string>
+        </array>
+        <key>UTTypeTagSpecification</key>
+        <dict/>
+    </dict>
+</array>
+```
+
+### Why Info.plist Declaration is Required
+
+When using `UTType(exportedAs:)`, the system expects the UTI to be declared in the app's Info.plist. Without this declaration, you'll see console warnings like:
+
+```
+Type "com.wundermail.email" was expected to be declared and exported in the Info.plist
+```
+
+The declaration tells the system:
+- **UTTypeIdentifier**: The unique identifier for this type
+- **UTTypeDescription**: Human-readable description
+- **UTTypeConformsTo**: Parent type hierarchy (`public.data` means it's generic binary data)
+- **UTTypeTagSpecification**: File extensions/MIME types (empty for internal-only types)

@@ -4,6 +4,7 @@ struct ThreadStackView: View {
     let thread: EmailThread
     @Binding var selectedEmail: Email?
     @State private var isExpanded = false
+    @Environment(\.openWindow) private var openWindow
 
     private let stackOffset: CGFloat = 4
     private let maxVisibleStack = 3
@@ -41,14 +42,15 @@ struct ThreadStackView: View {
                 .background(Color(.textBackgroundColor))
                 .clipShape(RoundedRectangle(cornerRadius: 4))
                 .shadow(color: .black.opacity(0.08), radius: 2, y: 1)
-                .onTapGesture {
-                    selectedEmail = latestEmail
-                }
                 .onTapGesture(count: 2) {
                     withAnimation {
                         isExpanded.toggle()
                     }
                 }
+                .onTapGesture {
+                    selectedEmail = latestEmail
+                }
+                .draggable(EmailTransferable(from: latestEmail))
             }
         }
         .padding(.top, CGFloat(min(maxVisibleStack - 1, thread.messageCount - 1)) * stackOffset)
@@ -85,9 +87,13 @@ struct ThreadStackView: View {
                     email: email,
                     isSelected: selectedEmail?.gmailMessageId == email.gmailMessageId
                 )
+                .onTapGesture(count: 2) {
+                    openEmailInWindow(email)
+                }
                 .onTapGesture {
                     selectedEmail = email
                 }
+                .draggable(EmailTransferable(from: email))
                 .padding(.leading, 12)
 
                 if email.gmailMessageId != thread.sortedEmails.last?.gmailMessageId {
@@ -99,6 +105,12 @@ struct ThreadStackView: View {
         .background(Color(.textBackgroundColor))
         .clipShape(RoundedRectangle(cornerRadius: 8))
         .shadow(color: .black.opacity(0.1), radius: 4, y: 2)
+    }
+
+    private func openEmailInWindow(_ email: Email) {
+        #if os(macOS)
+        openWindow(value: email.gmailMessageId)
+        #endif
     }
 }
 

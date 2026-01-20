@@ -15,6 +15,11 @@ final class AppState: ObservableObject {
     private var gmailService: GmailService?
     private let authenticator = GmailAuthenticator()
 
+    #if DEBUG
+    /// Mock token for DEBUG builds - the mock server accepts tokens matching `mock_token_*`
+    private static let debugMockToken = "mock_token_debug"
+    #endif
+
     init() {
         Task {
             await checkAuthenticationStatus()
@@ -22,6 +27,18 @@ final class AppState: ObservableObject {
     }
 
     func checkAuthenticationStatus() async {
+        #if DEBUG
+        // In DEBUG builds, automatically authenticate with mock token
+        // This bypasses the sign-in screen and uses the mock Gmail API server
+        NSLog("🔧 [AppState] DEBUG MODE: Auto-authenticating with mock token")
+        gmailService = GmailService(accessToken: Self.debugMockToken)
+        isAuthenticated = true
+        currentAccount = Account(
+            emailAddress: "debug@wundermail.dev",
+            displayName: "Debug User"
+        )
+        NSLog("✅ [AppState] Authentication complete. isAuthenticated = \(isAuthenticated)")
+        #else
         do {
             if let tokens = try KeychainManager.shared.getTokens() {
                 gmailService = GmailService(accessToken: tokens.accessToken)
@@ -32,6 +49,7 @@ final class AppState: ObservableObject {
         } catch {
             isAuthenticated = false
         }
+        #endif
     }
 
     func signIn() async throws {
@@ -88,27 +106,85 @@ final class AppState: ObservableObject {
     }
 
     func fetchEmails(modelContext: ModelContext) async {
-        guard let service = gmailService else { return }
+        #if DEBUG
+        NSLog("📧 [AppState] fetchEmails called")
+        #endif
+
+        guard let service = gmailService else {
+            #if DEBUG
+            NSLog("❌ [AppState] No gmailService available")
+            #endif
+            return
+        }
 
         isLoading = true
         defer { isLoading = false }
 
+        #if DEBUG
+        NSLog("📧 [AppState] Calling service.listMessages...")
+        #endif
+
         do {
             let messageList = try await service.listMessages(maxResults: 50)
+
+            #if DEBUG
+            NSLog("📬 [AppState] Received \(messageList.messages?.count ?? 0) messages")
+            #endif
+
+            // Fetch or create the default feed to assign emails to
+            let feedDescriptor = FetchDescriptor<Feed>(
+                predicate: #Predicate { $0.isDefault == true }
+            )
+            var defaultFeed = try modelContext.fetch(feedDescriptor).first
+
+            // Create default feed if it doesn't exist (fixes race condition with view initialization)
+            if defaultFeed == nil {
+                #if DEBUG
+                NSLog("📁 [AppState] Creating default feed (not found in database)")
+                #endif
+                let newFeed = Feed.createDefaultFeed()
+                modelContext.insert(newFeed)
+                try modelContext.save()
+                defaultFeed = newFeed
+            }
+
+            #if DEBUG
+            if let feed = defaultFeed {
+                NSLog("📁 [AppState] Using default feed: \(feed.title)")
+            }
+            #endif
 
             for messageInfo in messageList.messages ?? [] {
                 // Check if email already exists
                 let messageId = messageInfo.id
+
+                #if DEBUG
+                NSLog("🔍 [AppState] Processing message ID: \(messageId)")
+                #endif
+
                 let descriptor = FetchDescriptor<Email>(
                     predicate: #Predicate { $0.gmailMessageId == messageId }
                 )
 
                 let existingEmails = try modelContext.fetch(descriptor)
                 if existingEmails.isEmpty {
+                    #if DEBUG
+                    NSLog("📥 [AppState] Fetching full message: \(messageId)")
+                    #endif
                     // Fetch full message details
                     let fullMessage = try await service.getMessage(id: messageId)
+                    #if DEBUG
+                    NSLog("✅ [AppState] Got full message: \(messageId)")
+                    #endif
                     let email = GmailMessageParser.parseMessage(fullMessage)
                     modelContext.insert(email)
+
+                    // Assign email to the default feed
+                    if let defaultFeed = defaultFeed {
+                        email.feed = defaultFeed
+                        email.feedId = defaultFeed.id
+                        defaultFeed.emails.append(email)
+                    }
 
                     // Handle thread grouping
                     await handleThreadGrouping(for: email, in: modelContext)
@@ -118,8 +194,14 @@ final class AppState: ObservableObject {
             try modelContext.save()
             currentAccount?.lastSyncDate = Date()
         } catch GmailError.unauthorized {
+            #if DEBUG
+            NSLog("❌ [AppState] Unauthorized error, refreshing token")
+            #endif
             await refreshTokenAndRetry()
         } catch {
+            #if DEBUG
+            NSLog("❌ [AppState] Fetch failed with error: \(error)")
+            #endif
             errorMessage = "Fetch failed: \(error.localizedDescription)"
         }
     }

@@ -25,7 +25,15 @@ final class EmailThread {
     }
 
     var sortedEmails: [Email] {
-        emails.sorted { ($0.internalDate ?? .distantPast) < ($1.internalDate ?? .distantPast) }
+        emails.sorted {
+            let date0 = $0.internalDate ?? .distantPast
+            let date1 = $1.internalDate ?? .distantPast
+            if date0 != date1 {
+                return date0 < date1
+            }
+            // Secondary sort by gmailMessageId for stable ordering
+            return $0.gmailMessageId < $1.gmailMessageId
+        }
     }
 
     var latestEmail: Email? {

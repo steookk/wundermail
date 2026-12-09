@@ -6,7 +6,6 @@ struct FeedColumnsView: View {
     @Environment(\.modelContext) private var modelContext
     @Query(sort: \Feed.sortOrder) private var feeds: [Feed]
     @Binding var selectedEmail: Email?
-    @State private var showingAddFeed = false
 
     private let columnWidth: CGFloat = 350
 
@@ -22,8 +21,6 @@ struct FeedColumnsView: View {
 
                     Divider()
                 }
-
-                addFeedButton
             }
         }
         .background(Color(.textBackgroundColor).opacity(0.5))
@@ -32,31 +29,6 @@ struct FeedColumnsView: View {
                 await appState.fetchEmails(modelContext: modelContext)
             }
         }
-        .sheet(isPresented: $showingAddFeed) {
-            AddFeedSheet(isPresented: $showingAddFeed)
-        }
-    }
-
-    private var addFeedButton: some View {
-        VStack {
-            Button {
-                showingAddFeed = true
-            } label: {
-                VStack(spacing: 8) {
-                    Image(systemName: "plus.circle.fill")
-                        .font(.title)
-                    Text("Add Feed")
-                        .font(.caption)
-                }
-                .foregroundStyle(.secondary)
-                .padding(24)
-            }
-            .buttonStyle(.plain)
-
-            Spacer()
-        }
-        .frame(width: 100)
-        .padding(.top, 48)
     }
 }
 
@@ -132,10 +104,13 @@ struct AddFeedSheet: View {
     }
 
     private func addFeed() {
+        // Append the new column after the existing ones
+        let existingFeeds = (try? modelContext.fetch(FetchDescriptor<Feed>())) ?? []
         let feed = Feed(
             title: title,
             colorHex: selectedColor,
-            iconName: selectedIcon
+            iconName: selectedIcon,
+            sortOrder: (existingFeeds.map(\.sortOrder).max() ?? 0) + 1
         )
         modelContext.insert(feed)
         try? modelContext.save()

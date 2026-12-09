@@ -50,6 +50,7 @@ struct ThreadStackView: View {
                 .onTapGesture {
                     selectedEmail = latestEmail
                 }
+                .emailHoverPreview(latestEmail)
                 .draggable(EmailTransferable(from: latestEmail))
             }
         }
@@ -93,6 +94,7 @@ struct ThreadStackView: View {
                 .onTapGesture {
                     selectedEmail = email
                 }
+                .emailHoverPreview(email)
                 .draggable(EmailTransferable(from: email))
                 .padding(.leading, 12)
 

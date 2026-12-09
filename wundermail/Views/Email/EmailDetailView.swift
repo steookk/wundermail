@@ -6,6 +6,8 @@ struct EmailDetailView: View {
     @Environment(\.modelContext) private var modelContext
 
     let email: Email
+    /// Hover previews pass `false` so glancing at an email doesn't mark it read.
+    var marksAsReadOnAppear = true
     @State private var showQuickLook = false
 
     var body: some View {
@@ -29,7 +31,9 @@ struct EmailDetailView: View {
         }
         .background(Color(.textBackgroundColor))
         .onAppear {
-            markAsRead()
+            if marksAsReadOnAppear {
+                markAsRead()
+            }
         }
     }
 

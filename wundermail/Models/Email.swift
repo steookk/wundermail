@@ -106,17 +106,11 @@ final class Email {
         !attachments.isEmpty
     }
 
+    /// The Gmail inbox category (tab) this email belongs to, if any.
+    /// Accounts with categories turned off don't carry these labels.
     var category: GmailCategory? {
-        if labelIds.contains("CATEGORY_PRIMARY") {
-            return .primary
-        } else if labelIds.contains("CATEGORY_PROMOTIONS") {
-            return .promotions
-        } else if labelIds.contains("CATEGORY_SOCIAL") {
-            return .social
-        } else if labelIds.contains("CATEGORY_UPDATES") {
-            return .updates
-        }
-        return nil
+        let labels = labelIds
+        return GmailCategory.allCases.first { labels.contains($0.rawValue) }
     }
 
     var isUserRecipient: Bool {
@@ -125,38 +119,45 @@ final class Email {
     }
 }
 
+/// Gmail's inbox categories, exposed by the Gmail API as system labels.
+/// See https://developers.google.com/gmail/api/guides/labels
+/// Note that the "Primary" tab is the `CATEGORY_PERSONAL` label.
 enum GmailCategory: String, CaseIterable, Identifiable {
-    case primary = "CATEGORY_PRIMARY"
-    case promotions = "CATEGORY_PROMOTIONS"
+    case primary = "CATEGORY_PERSONAL"
     case social = "CATEGORY_SOCIAL"
+    case promotions = "CATEGORY_PROMOTIONS"
     case updates = "CATEGORY_UPDATES"
+    case forums = "CATEGORY_FORUMS"
 
     var id: String { rawValue }
 
     var displayName: String {
         switch self {
         case .primary: return "Primary"
-        case .promotions: return "Promotions"
         case .social: return "Social"
+        case .promotions: return "Promotions"
         case .updates: return "Updates"
+        case .forums: return "Forums"
         }
     }
 
     var iconName: String {
         switch self {
         case .primary: return "person.fill"
-        case .promotions: return "cart.fill"
         case .social: return "bubble.left.and.bubble.right.fill"
+        case .promotions: return "cart.fill"
         case .updates: return "megaphone.fill"
+        case .forums: return "person.3.fill"
         }
     }
 
     var color: String {
         switch self {
         case .primary: return "007AFF"
-        case .promotions: return "34C759"
         case .social: return "AF52DE"
+        case .promotions: return "34C759"
         case .updates: return "FF9500"
+        case .forums: return "5856D6"
         }
     }
 }

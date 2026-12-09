@@ -60,13 +60,13 @@ WunderMail/
 │   │   ├── EmailRowView.swift       # Email list row
 │   │   ├── EmailDetailView.swift    # Email content view
 │   │   ├── EmailDetailWindowView.swift # Separate window wrapper
+│   │   ├── EmailHoverPreview.swift  # Hover preview popover modifier
 │   │   └── ThreadStackView.swift    # Stacked thread display
 │   ├── Compose/
 │   │   ├── ComposeWindowView.swift  # Email composition
 │   │   └── RecipientFieldView.swift # Recipient input with chips
 │   ├── Feed/
-│   │   ├── FeedHeaderView.swift     # Feed column header
-│   │   └── FeedCategoryBar.swift    # Category filter buttons
+│   │   └── FeedHeaderView.swift     # Feed column header
 │   ├── Toolbar/
 │   │   └── MainToolbarContent.swift # Toolbar actions
 │   └── Components/
@@ -195,7 +195,7 @@ This unidirectional flow makes debugging straightforward—you can trace any sta
 **Feed** represents user-created organizational columns:
 - Emails can belong to zero or one feed (exclusive assignment)
 - `isDefault` flag marks the "All Mail" feed that cannot be deleted
-- `activeCategoryFilter` allows filtering by Gmail category within a feed
+- `gmailCategoryLabel` marks feeds created automatically from a Gmail category
 
 ### Key Design Choice: Local-First with Sync
 
@@ -329,13 +329,12 @@ WunderMailApp
 ├── WindowGroup (Main)
 │   └── MainContentView
 │       ├── SignInView (if not authenticated)
-│       └── NavigationSplitView (if authenticated)
-│           ├── Sidebar (labels/feeds list)
-│           └── Detail: FeedColumnsView
+│       └── NavigationStack (if authenticated, toolbar holds Add Feed)
+│           └── FeedColumnsView
 │               └── HStack of FeedColumnView
 │                   ├── FeedHeaderView
-│                   ├── FeedCategoryBar
 │                   └── LazyVStack of EmailRowView/ThreadStackView
+│                       (hover shows EmailDetailView in a popover)
 ├── WindowGroup (Email Detail) - macOS only
 │   └── EmailDetailWindowView
 │       └── EmailDetailView
@@ -432,15 +431,15 @@ Double-click expands to show all emails in the thread.
 - Drag-and-drop becomes "copy" not "move"
 - UI complexity increases significantly
 
-### 3. Category Filtering Within Feeds
+### 3. One Feed Per Gmail Category
 
-**Choice:** Gmail categories (Primary, Promotions, etc.) are filters, not separate feeds
+**Choice:** Gmail categories (Primary, Social, Promotions, Updates, Forums) become feeds, created automatically on sync
 
 **Rationale:**
-- Categories come from Gmail's ML classification
-- User can't control category assignment
-- Keeping them as filters preserves user's feed organization
-- User can still see "Promotions in my Work feed"
+- Gmail exposes its inbox tabs as `CATEGORY_*` system labels (Primary is `CATEGORY_PERSONAL`)
+- A category feed is created the first time an email with that label arrives, so accounts with categories turned off keep everything in "All Mail"
+- Only emails still in "All Mail" are sorted; emails the user dragged elsewhere stay put
+- Deleting a category feed is remembered (UserDefaults `dismissedCategoryFeeds`) so sync doesn't recreate it
 
 ### 4. Offline-First with Manual Sync
 

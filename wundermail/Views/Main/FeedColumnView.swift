@@ -8,9 +8,7 @@ struct FeedColumnView: View {
 
     let feed: Feed
     @Binding var selectedEmail: Email?
-    @State private var selectedCategory: GmailCategory?
     @State private var isDropTargeted = false
-    @State private var popoverEmail: Email?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -19,9 +17,6 @@ struct FeedColumnView: View {
                 feed: feed,
                 emailCount: displayedEmails.count
             )
-
-            // Category filter bar
-            FeedCategoryBar(selectedCategory: $selectedCategory)
 
             Divider()
 
@@ -44,12 +39,8 @@ struct FeedColumnView: View {
                             }
                             .onTapGesture {
                                 selectedEmail = email
-                                popoverEmail = email
                             }
-                            .popover(item: $popoverEmail) { email in
-                                EmailDetailView(email: email)
-                                    .frame(width: 400, height: 500)
-                            }
+                            .emailHoverPreview(email)
                             .draggable(EmailTransferable(from: email))
                         }
 
@@ -84,11 +75,6 @@ struct FeedColumnView: View {
                 email.senderDisplayName.lowercased().contains(searchLower) ||
                 email.snippet?.lowercased().contains(searchLower) == true
             }
-        }
-
-        // Filter by category
-        if let category = selectedCategory {
-            emails = emails.filter { $0.labelIds.contains(category.rawValue) }
         }
 
         return emails

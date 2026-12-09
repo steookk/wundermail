@@ -191,6 +191,11 @@ final class AppState: ObservableObject {
                 }
             }
 
+            // Move categorized mail out of "All Mail" into one feed per Gmail category
+            if let defaultFeed = defaultFeed {
+                try sortIntoCategoryFeeds(from: defaultFeed, modelContext: modelContext)
+            }
+
             try modelContext.save()
             currentAccount?.lastSyncDate = Date()
         } catch GmailError.unauthorized {
@@ -203,6 +208,70 @@ final class AppState: ObservableObject {
             NSLog("❌ [AppState] Fetch failed with error: \(error)")
             #endif
             errorMessage = "Fetch failed: \(error.localizedDescription)"
+        }
+    }
+
+    // MARK: - Category feeds
+
+    private nonisolated static let dismissedCategoryFeedsKey = "dismissedCategoryFeeds"
+
+    /// Remembers that the user deleted an automatic category feed, so syncing
+    /// doesn't create it again.
+    nonisolated static func dismissCategoryFeed(_ categoryLabel: String) {
+        var dismissed = UserDefaults.standard.stringArray(forKey: dismissedCategoryFeedsKey) ?? []
+        if !dismissed.contains(categoryLabel) {
+            dismissed.append(categoryLabel)
+            UserDefaults.standard.set(dismissed, forKey: dismissedCategoryFeedsKey)
+        }
+    }
+
+    /// Moves emails sitting in "All Mail" into one feed per Gmail category
+    /// (Primary, Social, Promotions, Updates, Forums).
+    ///
+    /// Gmail exposes its inbox tabs as `CATEGORY_*` system labels. A category feed is
+    /// created the first time an email carrying that label shows up, so accounts with
+    /// categories turned off never get category feeds and keep everything in "All Mail".
+    /// Emails the user has already placed in another feed are left alone.
+    private func sortIntoCategoryFeeds(from defaultFeed: Feed, modelContext: ModelContext) throws {
+        let dismissed = Set(UserDefaults.standard.stringArray(forKey: Self.dismissedCategoryFeedsKey) ?? [])
+
+        var emailsByCategory: [GmailCategory: [Email]] = [:]
+        for email in defaultFeed.emails {
+            guard let category = email.category, !dismissed.contains(category.rawValue) else { continue }
+            emailsByCategory[category, default: []].append(email)
+        }
+        guard !emailsByCategory.isEmpty else { return }
+
+        let allFeeds = try modelContext.fetch(FetchDescriptor<Feed>())
+        var categoryFeeds: [String: Feed] = [:]
+        for feed in allFeeds {
+            if let label = feed.gmailCategoryLabel {
+                categoryFeeds[label] = feed
+            }
+        }
+        var nextSortOrder = (allFeeds.map(\.sortOrder).max() ?? 0) + 1
+
+        // Walk categories in Gmail's tab order so new columns appear in that order
+        for category in GmailCategory.allCases {
+            guard let emails = emailsByCategory[category] else { continue }
+
+            let feed: Feed
+            if let existing = categoryFeeds[category.rawValue] {
+                feed = existing
+            } else {
+                #if DEBUG
+                NSLog("📬 [AppState] Creating category feed: \(category.displayName)")
+                #endif
+                feed = Feed.createCategoryFeed(for: category, sortOrder: nextSortOrder)
+                nextSortOrder += 1
+                modelContext.insert(feed)
+                categoryFeeds[category.rawValue] = feed
+            }
+
+            for email in emails {
+                email.feed = feed
+                email.feedId = feed.id
+            }
         }
     }
 

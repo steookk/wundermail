@@ -9,7 +9,9 @@ final class Feed {
     var iconName: String
     var sortOrder: Int
     var isDefault: Bool
-    var activeCategoryFilter: String?
+    /// Gmail category label (e.g. `CATEGORY_SOCIAL`) for feeds created automatically
+    /// from Gmail's inbox categories. `nil` for "All Mail" and user-created feeds.
+    var gmailCategoryLabel: String?
 
     @Relationship(deleteRule: .nullify, inverse: \Email.feed)
     var emails: [Email]
@@ -21,7 +23,7 @@ final class Feed {
         iconName: String = "tray.fill",
         sortOrder: Int = 0,
         isDefault: Bool = false,
-        activeCategoryFilter: String? = nil
+        gmailCategoryLabel: String? = nil
     ) {
         self.id = id
         self.title = title
@@ -29,19 +31,16 @@ final class Feed {
         self.iconName = iconName
         self.sortOrder = sortOrder
         self.isDefault = isDefault
-        self.activeCategoryFilter = activeCategoryFilter
+        self.gmailCategoryLabel = gmailCategoryLabel
         self.emails = []
     }
 
-    var filteredEmails: [Email] {
-        guard let filter = activeCategoryFilter else {
-            return emails
-        }
-        return emails.filter { $0.labelIds.contains(filter) }
+    var gmailCategory: GmailCategory? {
+        gmailCategoryLabel.flatMap(GmailCategory.init(rawValue:))
     }
 
     var sortedEmails: [Email] {
-        filteredEmails.sorted {
+        emails.sorted {
             let date0 = $0.internalDate ?? .distantPast
             let date1 = $1.internalDate ?? .distantPast
             if date0 != date1 {
@@ -59,6 +58,16 @@ final class Feed {
             iconName: "tray.fill",
             sortOrder: 0,
             isDefault: true
+        )
+    }
+
+    static func createCategoryFeed(for category: GmailCategory, sortOrder: Int) -> Feed {
+        Feed(
+            title: category.displayName,
+            colorHex: category.color,
+            iconName: category.iconName,
+            sortOrder: sortOrder,
+            gmailCategoryLabel: category.rawValue
         )
     }
 }

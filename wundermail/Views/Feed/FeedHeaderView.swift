@@ -90,6 +90,11 @@ struct FeedHeaderView: View {
             }
         }
 
+        // Don't let the next sync recreate a category feed the user deleted
+        if let categoryLabel = feed.gmailCategoryLabel {
+            AppState.dismissCategoryFeed(categoryLabel)
+        }
+
         modelContext.delete(feed)
         try? modelContext.save()
     }

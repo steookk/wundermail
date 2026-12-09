@@ -6,6 +6,7 @@ struct MainContentView: View {
     @Environment(\.modelContext) private var modelContext
     @Query(sort: \Feed.sortOrder) private var feeds: [Feed]
     @State private var selectedEmail: Email?
+    @State private var showingAddFeed = false
 
     var body: some View {
         Group {
@@ -29,52 +30,29 @@ struct MainContentView: View {
         }
     }
 
-    @ViewBuilder
     private var authenticatedContent: some View {
-        #if os(macOS)
-        NavigationSplitView {
-            sidebarContent
-        } detail: {
-            FeedColumnsView(selectedEmail: $selectedEmail)
-        }
-        .toolbar {
-            MainToolbarContent(selectedEmail: $selectedEmail)
-        }
-        .searchable(text: $appState.searchText, prompt: "Search emails")
-        #else
         NavigationStack {
             FeedColumnsView(selectedEmail: $selectedEmail)
                 .toolbar {
-                    MainToolbarContent(selectedEmail: $selectedEmail)
+                    MainToolbarContent(
+                        selectedEmail: $selectedEmail,
+                        showingAddFeed: $showingAddFeed
+                    )
                 }
                 .searchable(text: $appState.searchText, prompt: "Search emails")
         }
-        #endif
-    }
-
-    #if os(macOS)
-    private var sidebarContent: some View {
-        List {
-            Section("Feeds") {
-                ForEach(feeds) { feed in
-                    Label(feed.title, systemImage: feed.iconName)
-                        .tag(feed)
+        .sheet(isPresented: $showingAddFeed) {
+            AddFeedSheet(isPresented: $showingAddFeed)
+        }
+        .onChange(of: selectedEmail?.gmailMessageId) {
+            // Previews open on hover without marking read, so selecting an email does it
+            if let email = selectedEmail, !email.isRead {
+                Task {
+                    await appState.markAsRead(email, modelContext: modelContext)
                 }
             }
-
-            Section("Labels") {
-                Label("Inbox", systemImage: "tray.fill")
-                Label("Starred", systemImage: "star.fill")
-                Label("Sent", systemImage: "paperplane.fill")
-                Label("Drafts", systemImage: "doc.fill")
-                Label("Archive", systemImage: "archivebox.fill")
-                Label("Trash", systemImage: "trash.fill")
-            }
         }
-        .listStyle(.sidebar)
-        .frame(minWidth: 200)
     }
-    #endif
 
     private func initializeDefaultFeed() {
         if feeds.isEmpty {

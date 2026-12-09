@@ -6,6 +6,7 @@ struct MainToolbarContent: ToolbarContent {
     @Environment(\.openWindow) private var openWindow
 
     @Binding var selectedEmail: Email?
+    @Binding var showingAddFeed: Bool
 
     var body: some ToolbarContent {
         #if os(macOS)
@@ -29,6 +30,14 @@ struct MainToolbarContent: ToolbarContent {
                 Label("New Message", systemImage: "square.and.pencil")
             }
             .keyboardShortcut("n", modifiers: .command)
+
+            // New feed column
+            Button {
+                showingAddFeed = true
+            } label: {
+                Label("Add Feed", systemImage: "rectangle.stack.badge.plus")
+            }
+            .help("Add Feed")
 
             Divider()
 
@@ -111,6 +120,14 @@ struct MainToolbarContent: ToolbarContent {
                 appState.showComposeWindow = true
             } label: {
                 Label("New Message", systemImage: "square.and.pencil")
+            }
+        }
+
+        ToolbarItem(placement: .primaryAction) {
+            Button {
+                showingAddFeed = true
+            } label: {
+                Label("Add Feed", systemImage: "rectangle.stack.badge.plus")
             }
         }
         #endif

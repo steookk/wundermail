@@ -51,7 +51,8 @@ struct ThreadStackView: View {
                     selectedEmail = latestEmail
                 }
                 .emailHoverPreview(latestEmail)
-                .draggable(EmailTransferable(from: latestEmail))
+                // Dragging the collapsed stack moves the whole thread
+                .draggable(EmailTransferable(from: latestEmail, includesWholeThread: true))
             }
         }
         .padding(.top, CGFloat(min(maxVisibleStack - 1, thread.messageCount - 1)) * stackOffset)

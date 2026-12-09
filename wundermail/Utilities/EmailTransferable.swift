@@ -8,8 +8,12 @@ struct EmailTransferable: Transferable, Codable, Hashable {
     let subject: String?
     let fromAddress: String?
     let snippet: String?
+    /// When true, dropping this item moves every email in `threadId`,
+    /// not just `gmailMessageId`. Set when dragging a collapsed thread stack.
+    let includesWholeThread: Bool
 
-    init(from email: Email) {
+    init(from email: Email, includesWholeThread: Bool = false) {
+        self.includesWholeThread = includesWholeThread
         self.gmailMessageId = email.gmailMessageId
         self.threadId = email.threadId
         self.subject = email.subject

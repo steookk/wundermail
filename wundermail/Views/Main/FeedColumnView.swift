@@ -149,13 +149,13 @@ struct FeedColumnView: View {
         // since it shows all emails regardless of feed assignment
         guard !feed.isDefault else { return }
 
-        for item in items {
-            let descriptor = FetchDescriptor<Email>(
-                predicate: #Predicate { $0.gmailMessageId == item.gmailMessageId }
-            )
+        var movedIds = Set<String>()
 
-            if let emails = try? modelContext.fetch(descriptor),
-               let email = emails.first {
+        for item in items {
+            for email in emailsToMove(for: item) {
+                // Skip duplicates (e.g. a thread and one of its emails dropped together)
+                guard movedIds.insert(email.gmailMessageId).inserted else { continue }
+
                 // Skip if already in this feed
                 guard email.feed?.id != feed.id else { continue }
 
@@ -171,5 +171,25 @@ struct FeedColumnView: View {
 
         // Save all changes at once after processing all items
         try? modelContext.save()
+    }
+
+    /// Emails a dropped item stands for: the whole thread when a collapsed
+    /// thread stack was dragged, otherwise just the single email.
+    private func emailsToMove(for item: EmailTransferable) -> [Email] {
+        if item.includesWholeThread, item.threadId != nil {
+            let threadId: String? = item.threadId
+            let descriptor = FetchDescriptor<Email>(
+                predicate: #Predicate<Email> { $0.threadId == threadId }
+            )
+            if let threadEmails = try? modelContext.fetch(descriptor), !threadEmails.isEmpty {
+                return threadEmails
+            }
+        }
+
+        let messageId = item.gmailMessageId
+        let descriptor = FetchDescriptor<Email>(
+            predicate: #Predicate<Email> { $0.gmailMessageId == messageId }
+        )
+        return (try? modelContext.fetch(descriptor)) ?? []
     }
 }

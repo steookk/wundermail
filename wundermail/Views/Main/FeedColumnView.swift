@@ -37,10 +37,9 @@ struct FeedColumnView: View {
                             .onTapGesture(count: 2) {
                                 openEmailInWindow(email)
                             }
-                            .onTapGesture {
+                            .emailPreviewOnClick(email) {
                                 selectedEmail = email
                             }
-                            .emailHoverPreview(email)
                             .draggable(EmailTransferable(from: email))
                         }
 

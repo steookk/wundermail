@@ -60,7 +60,7 @@ WunderMail/
 │   │   ├── EmailRowView.swift       # Email list row
 │   │   ├── EmailDetailView.swift    # Email content view
 │   │   ├── EmailDetailWindowView.swift # Separate window wrapper
-│   │   ├── EmailHoverPreview.swift  # Hover preview popover modifier
+│   │   ├── EmailPreviewPopover.swift # Click-to-preview popover modifier
 │   │   └── ThreadStackView.swift    # Stacked thread display
 │   ├── Compose/
 │   │   ├── ComposeWindowView.swift  # Email composition
@@ -334,7 +334,7 @@ WunderMailApp
 │               └── HStack of FeedColumnView
 │                   ├── FeedHeaderView
 │                   └── LazyVStack of EmailRowView/ThreadStackView
-│                       (hover shows EmailDetailView in a popover)
+│                       (click shows EmailDetailView in a popover)
 ├── WindowGroup (Email Detail) - macOS only
 │   └── EmailDetailWindowView
 │       └── EmailDetailView

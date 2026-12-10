@@ -47,10 +47,9 @@ struct ThreadStackView: View {
                         isExpanded.toggle()
                     }
                 }
-                .onTapGesture {
+                .emailPreviewOnClick(latestEmail) {
                     selectedEmail = latestEmail
                 }
-                .emailHoverPreview(latestEmail)
                 // Dragging the collapsed stack moves the whole thread
                 .draggable(EmailTransferable(from: latestEmail, includesWholeThread: true))
             }
@@ -92,10 +91,9 @@ struct ThreadStackView: View {
                 .onTapGesture(count: 2) {
                     openEmailInWindow(email)
                 }
-                .onTapGesture {
+                .emailPreviewOnClick(email) {
                     selectedEmail = email
                 }
-                .emailHoverPreview(email)
                 .draggable(EmailTransferable(from: email))
                 .padding(.leading, 12)
 

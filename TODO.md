@@ -24,3 +24,4 @@ Pending tasks and features for WunderMail.
 - [x] Move "Add Feed" button to the top bar
 - [x] Check Gmail API docs: if Gmail provides category labels by default (Primary, Social, Promotions, Updates, Forums), create feeds automatically named after each category
 - [x] If Gmail doesn't provide categories, place all mail in "All Mail" feed as it is now
+- [x] Remove the on-hover email preview; show the preview popover only on click

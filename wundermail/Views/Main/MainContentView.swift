@@ -45,7 +45,7 @@ struct MainContentView: View {
             AddFeedSheet(isPresented: $showingAddFeed)
         }
         .onChange(of: selectedEmail?.gmailMessageId) {
-            // Previews open on hover without marking read, so selecting an email does it
+            // Selecting an email (which also opens its preview) marks it read
             if let email = selectedEmail, !email.isRead {
                 Task {
                     await appState.markAsRead(email, modelContext: modelContext)

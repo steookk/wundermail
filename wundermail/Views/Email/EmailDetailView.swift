@@ -6,7 +6,7 @@ struct EmailDetailView: View {
     @Environment(\.modelContext) private var modelContext
 
     let email: Email
-    /// Hover previews pass `false` so glancing at an email doesn't mark it read.
+    /// The click preview passes `false` because selecting the email already marks it read.
     var marksAsReadOnAppear = true
     @State private var showQuickLook = false
 

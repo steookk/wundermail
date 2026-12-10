@@ -222,12 +222,13 @@ final class AppState: ObservableObject {
     ///
     /// One query per Gmail category, with no `INBOX` filter, so archived mail of that
     /// category comes too. One query for sent mail, since Gmail doesn't put category
-    /// labels on messages you send. One unfiltered query for everything else, which
-    /// stays in "All Mail". Gmail leaves trashed mail out of every query unless asked,
-    /// so one more query fetches it; deleted emails keep their category and show crossed out.
+    /// labels on messages you send. Gmail leaves trashed mail out of every query unless
+    /// asked, so one more query fetches it; deleted emails keep their category and show
+    /// crossed out. Last, mail with no category (it stays in "All Mail") has no label to
+    /// query by, so the unfiltered list is paged until it has turned up that many
+    /// messages the other queries didn't already cover.
     private func listMessageIdsToSync(service: GmailService) async throws -> [String] {
-        var labelQueries: [[String]] = [[]]
-        labelQueries += GmailCategory.allCases.map { [$0.rawValue] }
+        var labelQueries = GmailCategory.allCases.map { [$0.rawValue] }
         labelQueries.append(["SENT"])
         labelQueries.append(["TRASH"])
 
@@ -239,8 +240,24 @@ final class AppState: ObservableObject {
                 messageIds.append(info.id)
             }
         }
+
+        var otherMailCount = 0
+        var pageToken: String?
+        for _ in 0..<Self.maxOtherMailPages {
+            let list = try await service.listMessages(maxResults: Self.messagesPerSyncQuery, pageToken: pageToken)
+            for info in list.messages ?? [] where seen.insert(info.id).inserted {
+                messageIds.append(info.id)
+                otherMailCount += 1
+            }
+            pageToken = list.nextPageToken
+            if pageToken == nil || otherMailCount >= Self.messagesPerSyncQuery { break }
+        }
         return messageIds
     }
+
+    /// Upper bound on pages read while looking for mail without a category, so an
+    /// account where almost everything is categorized doesn't page through its whole history.
+    private static let maxOtherMailPages = 10
 
     // MARK: - Category feeds
 

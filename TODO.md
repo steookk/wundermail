@@ -16,6 +16,7 @@ Pending tasks and features for WunderMail.
 - [ ] **Add quick note to an email** - ASK USER FOR DETAILS
 
 ## Completed
+- [x] Sync older mail that has no Gmail category (page the catch-all query instead of stopping at 50)
 - [x] Archived emails look grey
 - [x] Sent emails show a "sent" symbol
 - [x] Replies to a sent email stack in the sent email's thread instead of showing as standalone emails

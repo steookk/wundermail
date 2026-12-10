@@ -441,7 +441,7 @@ Double-click expands to show all emails in the thread.
 - A category feed is created the first time an email with that label arrives, so accounts with categories turned off keep everything in "All Mail"
 - Only emails still in "All Mail" are sorted; emails the user dragged elsewhere stay put
 - Deleting a category feed is remembered (UserDefaults `dismissedCategoryFeeds`) so sync doesn't recreate it
-- Each column holds all of its category's mail, not just the inbox. Sync runs one `messages.list` per category with no `INBOX` filter (so archived mail comes too), one for `SENT`, and one unfiltered for everything else
+- Each column holds all of its category's mail, not just the inbox. Sync runs one `messages.list` per category with no `INBOX` filter (so archived mail comes too), one for `SENT`, one for `TRASH`, and the unfiltered list paged (up to 10 pages) until it has found 50 messages the other queries missed, which picks up mail with no category
 - Gmail never puts category labels on mail you send, so a sent message takes the category of the other messages in its thread. A conversation you started that has no replies yet goes to Primary (only if the account uses categories)
 - New mail whose conversation already sits in a feed (other than "All Mail") joins that feed, so a reply stacks with the email it answers even if Gmail categorized it differently, or the user dragged the thread elsewhere
 - Trashed mail is synced too (one extra `TRASH` query) and stays in its column, crossed out. Archiving and deleting update the email's local labels instead of removing it

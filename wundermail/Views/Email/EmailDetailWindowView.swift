@@ -5,6 +5,7 @@ struct EmailDetailWindowView: View {
     @EnvironmentObject var appState: AppState
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openWindow) private var openWindow
 
     let emailId: String
     @Query private var emails: [Email]
@@ -72,15 +73,14 @@ struct EmailDetailWindowView: View {
     }
 
     private func reply(to email: Email) {
-        // Open compose window with reply prefilled
-        appState.showComposeWindow = true
+        openWindow(value: ComposeRequest.reply(to: email))
     }
 
     private func replyAll(to email: Email) {
-        appState.showComposeWindow = true
+        openWindow(value: ComposeRequest.replyAll(to: email))
     }
 
     private func forward(email: Email) {
-        appState.showComposeWindow = true
+        openWindow(value: ComposeRequest.forward(email))
     }
 }

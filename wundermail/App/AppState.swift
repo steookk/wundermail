@@ -13,6 +13,7 @@ final class AppState: ObservableObject {
     @Published var errorMessage: String?
 
     private var gmailService: GmailService?
+    private var isSyncing = false
     private let authenticator = GmailAuthenticator()
 
     #if DEBUG
@@ -89,22 +90,6 @@ final class AppState: ObservableObject {
         }
     }
 
-    func syncEmails() async {
-        guard let service = gmailService else { return }
-
-        isLoading = true
-        defer { isLoading = false }
-
-        do {
-            // This will be called from views that have access to ModelContext
-            _ = try await service.listMessages(maxResults: 50)
-        } catch GmailError.unauthorized {
-            await refreshTokenAndRetry()
-        } catch {
-            errorMessage = "Sync failed: \(error.localizedDescription)"
-        }
-    }
-
     func fetchEmails(modelContext: ModelContext) async {
         #if DEBUG
         NSLog("📧 [AppState] fetchEmails called")
@@ -117,8 +102,15 @@ final class AppState: ObservableObject {
             return
         }
 
+        // One sync at a time. Two overlapping runs (launch plus a click on refresh)
+        // would both see a message as new at each `await` and insert it twice.
+        guard !isSyncing else { return }
+        isSyncing = true
         isLoading = true
-        defer { isLoading = false }
+        defer {
+            isSyncing = false
+            isLoading = false
+        }
 
         #if DEBUG
         NSLog("📧 [AppState] Calling service.listMessages...")
@@ -428,7 +420,12 @@ final class AppState: ObservableObject {
 
             let newTokens = try await authenticator.refreshToken(refreshToken)
             try KeychainManager.shared.saveTokens(newTokens)
-            gmailService = GmailService(accessToken: newTokens.accessToken)
+            if let service = gmailService {
+                // Keep the same service so its rate-limit window carries over
+                await service.updateAccessToken(newTokens.accessToken)
+            } else {
+                gmailService = GmailService(accessToken: newTokens.accessToken)
+            }
         } catch {
             await signOut()
         }
@@ -488,6 +485,21 @@ final class AppState: ObservableObject {
             try modelContext.save()
         } catch {
             errorMessage = "Failed to delete: \(error.localizedDescription)"
+        }
+    }
+
+    /// Reports an email as spam. Gmail moves it out of the inbox.
+    func markAsJunk(_ email: Email, modelContext: ModelContext) async {
+        guard let service = gmailService else { return }
+        guard !email.labelIds.contains("SPAM") else { return }
+
+        do {
+            try await service.modifyMessage(id: email.gmailMessageId, addLabels: ["SPAM"], removeLabels: ["INBOX"])
+            email.labelIds.removeAll { $0 == "INBOX" }
+            email.labelIds.append("SPAM")
+            try modelContext.save()
+        } catch {
+            errorMessage = "Failed to mark as junk: \(error.localizedDescription)"
         }
     }
 

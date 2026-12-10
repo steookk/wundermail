@@ -129,27 +129,36 @@ actor GmailService {
     ) async throws {
         let url = URL(string: "\(baseURL)/users/me/messages/send")!
 
-        // Build RFC 2822 message
+        // Build RFC 2822 message. Header values have CR/LF removed so a pasted
+        // subject or address can't inject extra headers.
+        func clean(_ value: String) -> String {
+            value.replacingOccurrences(of: "\r", with: " ").replacingOccurrences(of: "\n", with: " ")
+        }
+
         var rawMessage = ""
-        rawMessage += "From: \(from)\r\n"
-        rawMessage += "To: \(to.joined(separator: ", "))\r\n"
+        rawMessage += "From: \(clean(from))\r\n"
+        rawMessage += "To: \(clean(to.joined(separator: ", ")))\r\n"
 
         if !cc.isEmpty {
-            rawMessage += "Cc: \(cc.joined(separator: ", "))\r\n"
+            rawMessage += "Cc: \(clean(cc.joined(separator: ", ")))\r\n"
         }
 
         if !bcc.isEmpty {
-            rawMessage += "Bcc: \(bcc.joined(separator: ", "))\r\n"
+            rawMessage += "Bcc: \(clean(bcc.joined(separator: ", ")))\r\n"
         }
 
-        rawMessage += "Subject: \(subject)\r\n"
+        rawMessage += "Subject: \(Self.encodeHeaderValue(clean(subject)))\r\n"
 
         if let inReplyTo = inReplyTo {
-            rawMessage += "In-Reply-To: \(inReplyTo)\r\n"
-            rawMessage += "References: \(inReplyTo)\r\n"
+            rawMessage += "In-Reply-To: \(clean(inReplyTo))\r\n"
+            rawMessage += "References: \(clean(inReplyTo))\r\n"
         }
 
-        rawMessage += "Content-Type: text/html; charset=utf-8\r\n"
+        // The compose window is a plain text editor, so send plain text
+        // (as text/html, line breaks collapsed and "<" or "&" became markup).
+        rawMessage += "MIME-Version: 1.0\r\n"
+        rawMessage += "Content-Type: text/plain; charset=utf-8\r\n"
+        rawMessage += "Content-Transfer-Encoding: 8bit\r\n"
         rawMessage += "\r\n"
         rawMessage += body
 
@@ -290,22 +299,29 @@ actor GmailService {
         return json
     }
 
+    /// RFC 2047-encodes a header value that isn't plain ASCII, as mail headers require.
+    nonisolated private static func encodeHeaderValue(_ value: String) -> String {
+        guard !value.allSatisfy(\.isASCII) else { return value }
+        return "=?UTF-8?B?\(Data(value.utf8).base64EncodedString())?="
+    }
+
+    /// Sliding-window limit of `maxRequestsPerSecond`.
+    ///
+    /// The actor is reentrant at the `sleep`, so several callers can wait at once.
+    /// Each one re-checks after waking and only proceeds once it has reserved a slot,
+    /// so overlapping calls (a sync plus a star or archive) can't burst past the limit.
     private func enforceRateLimit() async throws {
-        // Clean old timestamps
-        let now = Date()
-        requestTimestamps = requestTimestamps.filter { now.timeIntervalSince($0) < 1.0 }
+        while true {
+            let now = Date()
+            requestTimestamps.removeAll { now.timeIntervalSince($0) >= 1.0 }
 
-        // Check rate limit
-        if requestTimestamps.count >= maxRequestsPerSecond {
-            // Wait until oldest request is 1 second old
-            if let oldest = requestTimestamps.first {
-                let waitTime = 1.0 - now.timeIntervalSince(oldest)
-                if waitTime > 0 {
-                    try await Task.sleep(nanoseconds: UInt64(waitTime * 1_000_000_000))
-                }
+            if requestTimestamps.count < maxRequestsPerSecond {
+                requestTimestamps.append(now)
+                return
             }
-        }
 
-        requestTimestamps.append(Date())
+            let waitTime = max(0.01, 1.0 - now.timeIntervalSince(requestTimestamps[0]))
+            try await Task.sleep(nanoseconds: UInt64(waitTime * 1_000_000_000))
+        }
     }
 }

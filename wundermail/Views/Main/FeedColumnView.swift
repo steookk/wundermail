@@ -23,10 +23,10 @@ struct FeedColumnView: View {
             // Email list
             ScrollView {
                 LazyVStack(spacing: 0) {
-                    ForEach(groupedEmails, id: \.threadId) { thread in
+                    ForEach(groupedEmails) { thread in
                         if thread.isMultiMessage {
                             ThreadStackView(
-                                thread: thread,
+                                group: thread,
                                 selectedEmail: $selectedEmail
                             )
                         } else if let email = thread.latestEmail {
@@ -84,62 +84,10 @@ struct FeedColumnView: View {
         return emails
     }
 
-    private var groupedEmails: [EmailThread] {
-        // Group emails by thread
-        var threads: [String: EmailThread] = [:]
-        var orphanEmails: [Email] = []
-
-        for email in displayedEmails {
-            if let threadId = email.threadId {
-                if let existingThread = email.thread {
-                    // Email has an associated thread object
-                    threads[threadId] = existingThread
-                } else {
-                    // Email has threadId but no thread object yet - create synthetic thread
-                    if threads[threadId] == nil {
-                        let syntheticThread = EmailThread(
-                            threadId: threadId,
-                            lastMessageDate: email.internalDate,
-                            messageCount: 1,
-                            subject: email.subject
-                        )
-                        syntheticThread.emails = [email]
-                        threads[threadId] = syntheticThread
-                    } else {
-                        threads[threadId]?.emails.append(email)
-                        threads[threadId]?.messageCount = (threads[threadId]?.messageCount ?? 0) + 1
-                    }
-                }
-            } else {
-                // Email has no threadId - treat as individual item
-                orphanEmails.append(email)
-            }
-        }
-
-        // Create synthetic threads for orphan emails
-        var allThreads = Array(threads.values)
-        for email in orphanEmails {
-            let syntheticThread = EmailThread(
-                threadId: email.gmailMessageId,
-                lastMessageDate: email.internalDate,
-                messageCount: 1,
-                subject: email.subject
-            )
-            syntheticThread.emails = [email]
-            allThreads.append(syntheticThread)
-        }
-
-        // Sort by last message date, with stable secondary sort by threadId
-        // to prevent reordering when dates are equal or nil
-        return allThreads.sorted {
-            let date0 = $0.lastMessageDate ?? .distantPast
-            let date1 = $1.lastMessageDate ?? .distantPast
-            if date0 != date1 {
-                return date0 > date1
-            }
-            // Secondary sort by threadId for stable ordering
-            return $0.threadId < $1.threadId
-        }
+    private var groupedEmails: [FeedThreadGroup] {
+        // Only this column's emails: a thread split across columns stacks
+        // separately in each, instead of showing in full in both.
+        FeedThreadGroup.group(displayedEmails)
     }
 
     private func archive(_ emails: [Email]) {

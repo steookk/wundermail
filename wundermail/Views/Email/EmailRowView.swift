@@ -6,6 +6,8 @@ struct EmailRowView: View {
 
     let email: Email
     let isSelected: Bool
+    /// Messages in the collapsed stack this row tops. Shown as a badge when above 1.
+    var stackCount: Int = 1
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -43,8 +45,8 @@ struct EmailRowView: View {
                             .foregroundStyle(.secondary)
                     }
 
-                    if let thread = email.thread, thread.messageCount > 1 {
-                        ThreadCountBadge(count: thread.messageCount)
+                    if stackCount > 1 {
+                        ThreadCountBadge(count: stackCount)
                     }
 
                     Spacer()

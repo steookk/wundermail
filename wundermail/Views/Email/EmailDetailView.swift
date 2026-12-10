@@ -192,17 +192,28 @@ struct AttachmentCard: View {
 
 // MARK: - HTML View
 
-#if os(macOS)
-struct HTMLView: NSViewRepresentable {
-    let htmlContent: String
+/// Shared setup for the HTML email web views.
+///
+/// Email HTML is untrusted, so scripts are off, and clicking a link opens it in
+/// the default browser instead of navigating inside the preview. The page is only
+/// reloaded when the HTML actually changes, so unrelated SwiftUI updates (like
+/// starring the email) don't flicker it or reset its scroll position.
+@MainActor
+final class HTMLViewCoordinator: NSObject, WKNavigationDelegate {
+    var loadedHTML: String?
 
-    func makeNSView(context: Context) -> WKWebView {
-        let webView = WKWebView()
-        webView.setValue(false, forKey: "drawsBackground")
+    static func makeWebView(coordinator: HTMLViewCoordinator) -> WKWebView {
+        let configuration = WKWebViewConfiguration()
+        configuration.defaultWebpagePreferences.allowsContentJavaScript = false
+        let webView = WKWebView(frame: .zero, configuration: configuration)
+        webView.navigationDelegate = coordinator
         return webView
     }
 
-    func updateNSView(_ webView: WKWebView, context: Context) {
+    func load(_ htmlContent: String, into webView: WKWebView, darkModeColor: String?) {
+        guard htmlContent != loadedHTML else { return }
+        loadedHTML = htmlContent
+        let darkModeRule = darkModeColor.map { "@media (prefers-color-scheme: dark) { body { color: \($0); } }" } ?? ""
         let styledHTML = """
         <!DOCTYPE html>
         <html>
@@ -217,9 +228,7 @@ struct HTMLView: NSViewRepresentable {
                     padding: 0;
                     margin: 0;
                 }
-                @media (prefers-color-scheme: dark) {
-                    body { color: #eee; }
-                }
+                \(darkModeRule)
                 img { max-width: 100%; height: auto; }
                 a { color: #007AFF; }
             </style>
@@ -228,41 +237,58 @@ struct HTMLView: NSViewRepresentable {
         </html>
         """
         webView.loadHTMLString(styledHTML, baseURL: nil)
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        decidePolicyFor navigationAction: WKNavigationAction
+    ) async -> WKNavigationActionPolicy {
+        // Allow the initial loadHTMLString; send anything the user clicks to the browser
+        if navigationAction.navigationType == .linkActivated, let url = navigationAction.request.url {
+            #if os(macOS)
+            NSWorkspace.shared.open(url)
+            #else
+            await UIApplication.shared.open(url)
+            #endif
+            return .cancel
+        }
+        let url = navigationAction.request.url
+        let isInitialLoad = url == nil || url?.absoluteString == "about:blank"
+        return isInitialLoad ? .allow : .cancel
+    }
+}
+
+#if os(macOS)
+struct HTMLView: NSViewRepresentable {
+    let htmlContent: String
+
+    func makeCoordinator() -> HTMLViewCoordinator { HTMLViewCoordinator() }
+
+    func makeNSView(context: Context) -> WKWebView {
+        let webView = HTMLViewCoordinator.makeWebView(coordinator: context.coordinator)
+        webView.setValue(false, forKey: "drawsBackground")
+        return webView
+    }
+
+    func updateNSView(_ webView: WKWebView, context: Context) {
+        context.coordinator.load(htmlContent, into: webView, darkModeColor: "#eee")
     }
 }
 #else
 struct HTMLView: UIViewRepresentable {
     let htmlContent: String
 
+    func makeCoordinator() -> HTMLViewCoordinator { HTMLViewCoordinator() }
+
     func makeUIView(context: Context) -> WKWebView {
-        let webView = WKWebView()
+        let webView = HTMLViewCoordinator.makeWebView(coordinator: context.coordinator)
         webView.isOpaque = false
         webView.backgroundColor = .clear
         return webView
     }
 
     func updateUIView(_ webView: WKWebView, context: Context) {
-        let styledHTML = """
-        <!DOCTYPE html>
-        <html>
-        <head>
-            <meta name="viewport" content="width=device-width, initial-scale=1">
-            <style>
-                body {
-                    font-family: -apple-system, BlinkMacSystemFont, sans-serif;
-                    font-size: 14px;
-                    line-height: 1.5;
-                    padding: 0;
-                    margin: 0;
-                }
-                img { max-width: 100%; height: auto; }
-                a { color: #007AFF; }
-            </style>
-        </head>
-        <body>\(htmlContent)</body>
-        </html>
-        """
-        webView.loadHTMLString(styledHTML, baseURL: nil)
+        context.coordinator.load(htmlContent, into: webView, darkModeColor: "#eee")
     }
 }
 #endif

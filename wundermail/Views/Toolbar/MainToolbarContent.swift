@@ -23,13 +23,12 @@ struct MainToolbarContent: ToolbarContent {
 
             Divider()
 
-            // New message
+            // New message (⌘N is in the File menu)
             Button {
-                openWindow(id: "compose")
+                openWindow(value: ComposeRequest.new())
             } label: {
                 Label("New Message", systemImage: "square.and.pencil")
             }
-            .keyboardShortcut("n", modifiers: .command)
 
             // New feed column
             Button {
@@ -152,37 +151,29 @@ struct MainToolbarContent: ToolbarContent {
     private func markAsJunk() {
         guard let email = selectedEmail else { return }
         Task {
-            // Move to spam
-            if let service = try? KeychainManager.shared.getTokens() {
-                // Would need to call Gmail API to mark as spam
-            }
+            await appState.markAsJunk(email, modelContext: modelContext)
+            selectedEmail = nil
         }
     }
 
     private func reply() {
         guard let email = selectedEmail else { return }
         #if os(macOS)
-        openWindow(id: "compose")
-        #else
-        appState.showComposeWindow = true
+        openWindow(value: ComposeRequest.reply(to: email))
         #endif
     }
 
     private func replyAll() {
         guard let email = selectedEmail else { return }
         #if os(macOS)
-        openWindow(id: "compose")
-        #else
-        appState.showComposeWindow = true
+        openWindow(value: ComposeRequest.replyAll(to: email))
         #endif
     }
 
     private func forward() {
         guard let email = selectedEmail else { return }
         #if os(macOS)
-        openWindow(id: "compose")
-        #else
-        appState.showComposeWindow = true
+        openWindow(value: ComposeRequest.forward(email))
         #endif
     }
 }

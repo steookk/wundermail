@@ -32,20 +32,7 @@ struct WundermailApp: App {
         .windowStyle(.automatic)
         .defaultSize(width: 1200, height: 800)
         .commands {
-            CommandGroup(replacing: .newItem) {
-                Button("New Message") {
-                    appState.showComposeWindow = true
-                }
-                .keyboardShortcut("n", modifiers: .command)
-            }
-            CommandGroup(after: .newItem) {
-                Button("Get Mail") {
-                    Task {
-                        await appState.syncEmails()
-                    }
-                }
-                .keyboardShortcut("r", modifiers: [.command, .shift])
-            }
+            MailCommands(appState: appState, modelContainer: sharedModelContainer)
         }
         #endif
 
@@ -59,8 +46,8 @@ struct WundermailApp: App {
         .modelContainer(sharedModelContainer)
         .defaultSize(width: 700, height: 600)
 
-        WindowGroup("New Message", id: "compose") {
-            ComposeWindowView()
+        WindowGroup("New Message", for: ComposeRequest.self) { $request in
+            ComposeWindowView(request: request ?? .new())
                 .environmentObject(appState)
         }
         .modelContainer(sharedModelContainer)
@@ -73,6 +60,35 @@ struct WundermailApp: App {
         #endif
     }
 }
+
+#if os(macOS)
+/// File menu items. Menu commands sit outside any window, so they get the
+/// shared container's main context and their own `openWindow`.
+struct MailCommands: Commands {
+    @ObservedObject var appState: AppState
+    let modelContainer: ModelContainer
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some Commands {
+        CommandGroup(replacing: .newItem) {
+            Button("New Message") {
+                openWindow(value: ComposeRequest.new())
+            }
+            .keyboardShortcut("n", modifiers: .command)
+        }
+        CommandGroup(after: .newItem) {
+            Button("Get Mail") {
+                Task {
+                    await appState.fetchEmails(modelContext: modelContainer.mainContext)
+                }
+            }
+            // ⌘⇧R is Reply All
+            .keyboardShortcut("n", modifiers: [.command, .shift])
+            .disabled(appState.isLoading)
+        }
+    }
+}
+#endif
 
 struct SettingsView: View {
     @EnvironmentObject var appState: AppState

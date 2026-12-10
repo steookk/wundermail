@@ -4,7 +4,8 @@ struct ThreadStackView: View {
     @EnvironmentObject var appState: AppState
     @Environment(\.modelContext) private var modelContext
 
-    let thread: EmailThread
+    /// This column's emails of the conversation (not the whole Gmail thread).
+    let group: FeedThreadGroup
     @Binding var selectedEmail: Email?
     @State private var isExpanded = false
     @Environment(\.openWindow) private var openWindow
@@ -26,7 +27,7 @@ struct ThreadStackView: View {
     private var collapsedView: some View {
         ZStack(alignment: .top) {
             // Stack effect (shadow cards behind)
-            ForEach(0..<min(maxVisibleStack - 1, thread.messageCount - 1), id: \.self) { index in
+            ForEach(0..<min(maxVisibleStack - 1, group.emails.count - 1), id: \.self) { index in
                 let offset = CGFloat(maxVisibleStack - 1 - index) * stackOffset
 
                 RoundedRectangle(cornerRadius: 4)
@@ -37,10 +38,11 @@ struct ThreadStackView: View {
             }
 
             // Top email
-            if let latestEmail = thread.latestEmail {
+            if let latestEmail = group.latestEmail {
                 EmailRowView(
                     email: latestEmail,
-                    isSelected: selectedEmail?.gmailMessageId == latestEmail.gmailMessageId
+                    isSelected: selectedEmail?.gmailMessageId == latestEmail.gmailMessageId,
+                    stackCount: group.emails.count
                 )
                 .background(Color(.textBackgroundColor))
                 .clipShape(RoundedRectangle(cornerRadius: 4))
@@ -53,24 +55,24 @@ struct ThreadStackView: View {
                 .emailPreviewOnClick(latestEmail) {
                     selectedEmail = latestEmail
                 }
-                // Swiping the collapsed stack archives or deletes the whole thread
+                // Swiping the collapsed stack archives or deletes the stack (this column's part of the thread)
                 .swipeToArchiveOrDelete(
                     isEnabled: selectedEmail?.gmailMessageId == latestEmail.gmailMessageId,
-                    onArchive: { archive(thread.emails) },
-                    onDelete: { delete(thread.emails) }
+                    onArchive: { archive(group.emails) },
+                    onDelete: { delete(group.emails) }
                 )
                 // Dragging the collapsed stack moves the whole thread
                 .draggable(EmailTransferable(from: latestEmail, includesWholeThread: true))
             }
         }
-        .padding(.top, CGFloat(min(maxVisibleStack - 1, thread.messageCount - 1)) * stackOffset)
+        .padding(.top, CGFloat(min(maxVisibleStack - 1, group.emails.count - 1)) * stackOffset)
     }
 
     private var expandedView: some View {
         VStack(spacing: 0) {
             // Thread header
             HStack {
-                Text(thread.subject ?? "(No Subject)")
+                Text(group.subject ?? "(No Subject)")
                     .font(.subheadline)
                     .fontWeight(.semibold)
 
@@ -92,7 +94,7 @@ struct ThreadStackView: View {
             .background(Color.accentColor.opacity(0.1))
 
             // All emails in thread
-            ForEach(thread.sortedEmails) { email in
+            ForEach(group.emails) { email in
                 EmailRowView(
                     email: email,
                     isSelected: selectedEmail?.gmailMessageId == email.gmailMessageId
@@ -111,7 +113,7 @@ struct ThreadStackView: View {
                 .draggable(EmailTransferable(from: email))
                 .padding(.leading, 12)
 
-                if email.gmailMessageId != thread.sortedEmails.last?.gmailMessageId {
+                if email.gmailMessageId != group.emails.last?.gmailMessageId {
                     Divider()
                         .padding(.leading, 64)
                 }
@@ -147,15 +149,10 @@ struct ThreadStackView: View {
 
 #Preview {
     ThreadStackView(
-        thread: {
-            let thread = EmailThread(
-                threadId: "t1",
-                lastMessageDate: Date(),
-                messageCount: 3,
-                subject: "Project Discussion"
-            )
-            return thread
-        }(),
+        group: FeedThreadGroup(id: "t1", emails: [
+            Email(gmailMessageId: "1", threadId: "t1", internalDate: Date().addingTimeInterval(-3600), fromName: "Ann", subject: "Project Discussion"),
+            Email(gmailMessageId: "2", threadId: "t1", internalDate: Date(), fromName: "Bob", subject: "Re: Project Discussion")
+        ]),
         selectedEmail: .constant(nil)
     )
     .environmentObject(AppState())

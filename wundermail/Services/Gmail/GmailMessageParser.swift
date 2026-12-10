@@ -96,24 +96,49 @@ enum GmailMessageParser {
     }
 
     private static func parseEmailAddress(_ value: String) -> (name: String?, address: String?) {
-        // Handle formats like: "John Doe <john@example.com>" or "john@example.com"
+        // Handle formats like: "John Doe <john@example.com>" or "john@example.com".
+        // Take the last "<" and the first ">" after it, so a display name with
+        // angle brackets in it (e.g. "Alerts -> Ops" <ops@x.com>) can't produce an invalid range.
         let trimmed = value.trimmingCharacters(in: .whitespaces)
 
-        if let openAngle = trimmed.firstIndex(of: "<"),
-           let closeAngle = trimmed.firstIndex(of: ">") {
+        if let openAngle = trimmed.lastIndex(of: "<"),
+           let closeAngle = trimmed[openAngle...].firstIndex(of: ">") {
             let name = String(trimmed[..<openAngle]).trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "\""))
             let address = String(trimmed[trimmed.index(after: openAngle)..<closeAngle])
             return (name.isEmpty ? nil : name, address)
         }
 
-        return (nil, trimmed)
+        return (nil, trimmed.isEmpty ? nil : trimmed)
     }
 
-    private static func parseEmailAddressList(_ value: String) -> [String] {
-        // Split by comma and extract email addresses
-        return value.components(separatedBy: ",")
+    static func parseEmailAddressList(_ value: String) -> [String] {
+        splitAddressList(value).compactMap { parseEmailAddress($0).address }
+    }
+
+    /// Splits an address header on commas that sit outside quotes and angle brackets,
+    /// so `"Doe, John" <j@x.com>, a@b.com` gives two entries, not three.
+    static func splitAddressList(_ value: String) -> [String] {
+        var parts: [String] = []
+        var current = ""
+        var inQuotes = false
+        var angleDepth = 0
+        for character in value {
+            switch character {
+            case "\"": inQuotes.toggle()
+            case "<" where !inQuotes: angleDepth += 1
+            case ">" where !inQuotes: angleDepth = max(0, angleDepth - 1)
+            case "," where !inQuotes && angleDepth == 0:
+                parts.append(current)
+                current = ""
+                continue
+            default: break
+            }
+            current.append(character)
+        }
+        parts.append(current)
+        return parts
             .map { $0.trimmingCharacters(in: .whitespaces) }
-            .compactMap { parseEmailAddress($0).address }
+            .filter { !$0.isEmpty }
     }
 
     private static func parseBody(_ payload: GmailPayload?) -> (plainText: String?, html: String?) {
@@ -190,6 +215,10 @@ enum GmailMessageParser {
         }
 
         guard let data = Data(base64Encoded: base64) else { return nil }
+        // Most mail is UTF-8. Older senders still use Latin-1 / Windows-1252, which
+        // would otherwise decode to nil and show as "No content".
         return String(data: data, encoding: .utf8)
+            ?? String(data: data, encoding: .windowsCP1252)
+            ?? String(data: data, encoding: .isoLatin1)
     }
 }

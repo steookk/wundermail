@@ -445,6 +445,7 @@ Double-click expands to show all emails in the thread.
 - Gmail never puts category labels on mail you send, so a sent message takes the category of the other messages in its thread. A conversation you started that has no replies yet goes to Primary (only if the account uses categories)
 - New mail whose conversation already sits in a feed (other than "All Mail") joins that feed, so a reply stacks with the email it answers even if Gmail categorized it differently, or the user dragged the thread elsewhere
 - Trashed mail is synced too (one extra `TRASH` query) and stays in its column, crossed out. Archiving and deleting update the email's local labels instead of removing it
+- A thread can still end up split across columns. Each column groups only its own emails (`FeedThreadGroup`), so it stacks, counts and swipes just its share; the shared `EmailThread` is never used for display
 
 ### 4. Offline-First with Manual Sync
 

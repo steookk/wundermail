@@ -1,8 +1,10 @@
 import SwiftUI
+import SwiftData
 
 struct ComposeWindowView: View {
     @EnvironmentObject var appState: AppState
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var modelContext
 
     @State private var toRecipients: [String] = []
     @State private var ccRecipients: [String] = []
@@ -14,7 +16,10 @@ struct ComposeWindowView: View {
     @State private var isSending = false
     @State private var errorMessage: String?
 
-    var replyTo: Email?
+    var request: ComposeRequest = .new()
+    /// The email being replied to or forwarded, looked up from `request`.
+    @State private var original: Email?
+    @State private var didPrefill = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -136,22 +141,56 @@ struct ComposeWindowView: View {
     }
 
     private func prefillForReply() {
-        guard let email = replyTo else { return }
+        guard !didPrefill else { return }
+        didPrefill = true
 
-        if let replyTo = email.replyTo {
-            toRecipients = [replyTo]
-        } else if let from = email.fromAddress {
-            toRecipients = [from]
-        }
+        guard request.mode != .new, let messageId = request.gmailMessageId else { return }
+        let descriptor = FetchDescriptor<Email>(predicate: #Predicate { $0.gmailMessageId == messageId })
+        guard let email = try? modelContext.fetch(descriptor).first else { return }
+        original = email
 
-        subject = email.subject?.hasPrefix("Re:") == true
-            ? email.subject ?? ""
-            : "Re: \(email.subject ?? "")"
-
-        // Add quoted original message
+        let originalSubject = email.subject ?? ""
         let date = email.internalDate?.formatted() ?? ""
         let from = email.senderDisplayName
-        messageBody = "\n\n\nOn \(date), \(from) wrote:\n\n> \(email.snippet ?? "")"
+        let quotedBody = (email.bodyPlainText ?? email.snippet ?? "")
+            .components(separatedBy: .newlines)
+            .map { "> \($0)" }
+            .joined(separator: "\n")
+
+        switch request.mode {
+        case .new:
+            break
+        case .reply, .replyAll:
+            let sender = email.replyTo.flatMap { GmailMessageParser.parseEmailAddressList($0).first } ?? email.fromAddress
+            if let sender {
+                toRecipients = [sender]
+            }
+            if request.mode == .replyAll {
+                let me = appState.currentAccount?.emailAddress.lowercased()
+                let others = (email.toAddresses + email.ccAddresses).filter {
+                    $0.lowercased() != me && !toRecipients.contains($0)
+                }
+                if !others.isEmpty {
+                    ccRecipients = others
+                    showCc = true
+                }
+            }
+            subject = originalSubject.lowercased().hasPrefix("re:") ? originalSubject : "Re: \(originalSubject)"
+            messageBody = "\n\n\nOn \(date), \(from) wrote:\n\n\(quotedBody)"
+        case .forward:
+            subject = originalSubject.lowercased().hasPrefix("fwd:") ? originalSubject : "Fwd: \(originalSubject)"
+            messageBody = """
+
+
+            ---------- Forwarded message ---------
+            From: \(from)\(email.fromAddress.map { " <\($0)>" } ?? "")
+            Date: \(date)
+            Subject: \(originalSubject)
+            To: \(email.toAddresses.joined(separator: ", "))
+
+            \(email.bodyPlainText ?? email.snippet ?? "")
+            """
+        }
     }
 
     private func send() {
@@ -166,7 +205,8 @@ struct ComposeWindowView: View {
                     bcc: bccRecipients,
                     subject: subject,
                     body: messageBody,
-                    threadId: replyTo?.threadId
+                    // A forward starts a new conversation; replies stay in the thread
+                    threadId: request.mode == .forward ? nil : original?.threadId
                 )
                 dismiss()
             } catch {
@@ -178,6 +218,6 @@ struct ComposeWindowView: View {
 }
 
 #Preview {
-    ComposeWindowView()
+    ComposeWindowView(request: .new())
         .environmentObject(AppState())
 }

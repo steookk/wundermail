@@ -9,13 +9,19 @@ Pending tasks and features for WunderMail.
 ### Bug Fixes
 
 ### UI Changes
+- [ ] Replace the preview popover with an inline preview that expands vertically in the feed on click (double-click still opens a window)
 - [ ] Add a list of pre-made feed templates to help users get started (in the add feed UI)
+
+### New Features
+- [ ] Per-column AI prompt via ACP (Claude Code and Codex, like wunderchat pro). Agent gets no column emails as context; it calls app tools (e.g. fetch last N emails of this column)
 
 ### New Features (Need Clarification)
 - [ ] **Stacking emails concept** - ASK USER FOR DETAILS
 - [ ] **Add quick note to an email** - ASK USER FOR DETAILS
 
 ## Completed
+- [x] Full code review of everything written so far; fix major issues
+- [x] A thread split across two columns shows in full in both columns
 - [x] Sync older mail that has no Gmail category (page the catch-all query instead of stopping at 50)
 - [x] Archived emails look grey
 - [x] Sent emails show a "sent" symbol

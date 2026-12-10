@@ -125,10 +125,10 @@ final class AppState: ObservableObject {
         #endif
 
         do {
-            let messageList = try await service.listMessages(maxResults: 50)
+            let messageIds = try await listMessageIdsToSync(service: service)
 
             #if DEBUG
-            NSLog("📬 [AppState] Received \(messageList.messages?.count ?? 0) messages")
+            NSLog("📬 [AppState] Received \(messageIds.count) messages")
             #endif
 
             // Fetch or create the default feed to assign emails to
@@ -154,9 +154,8 @@ final class AppState: ObservableObject {
             }
             #endif
 
-            for messageInfo in messageList.messages ?? [] {
+            for messageId in messageIds {
                 // Check if email already exists
-                let messageId = messageInfo.id
 
                 #if DEBUG
                 NSLog("🔍 [AppState] Processing message ID: \(messageId)")
@@ -211,6 +210,32 @@ final class AppState: ObservableObject {
         }
     }
 
+    /// How many of the newest messages each sync query asks for.
+    private static let messagesPerSyncQuery = 50
+
+    /// Lists the messages to sync so that every column gets its own mail, not just
+    /// whatever is newest overall.
+    ///
+    /// One query per Gmail category, with no `INBOX` filter, so archived mail of that
+    /// category comes too. One query for sent mail, since Gmail doesn't put category
+    /// labels on messages you send. One unfiltered query for everything else, which
+    /// stays in "All Mail". Spam and trash are excluded by Gmail by default.
+    private func listMessageIdsToSync(service: GmailService) async throws -> [String] {
+        var labelQueries: [[String]] = [[]]
+        labelQueries += GmailCategory.allCases.map { [$0.rawValue] }
+        labelQueries.append(["SENT"])
+
+        var seen = Set<String>()
+        var messageIds: [String] = []
+        for labelIds in labelQueries {
+            let list = try await service.listMessages(labelIds: labelIds, maxResults: Self.messagesPerSyncQuery)
+            for info in list.messages ?? [] where seen.insert(info.id).inserted {
+                messageIds.append(info.id)
+            }
+        }
+        return messageIds
+    }
+
     // MARK: - Category feeds
 
     private nonisolated static let dismissedCategoryFeedsKey = "dismissedCategoryFeeds"
@@ -232,15 +257,12 @@ final class AppState: ObservableObject {
     /// created the first time an email carrying that label shows up, so accounts with
     /// categories turned off never get category feeds and keep everything in "All Mail".
     /// Emails the user has already placed in another feed are left alone.
+    ///
+    /// Archived mail keeps its category label, so it lands in its column like inbox mail.
+    /// Sent mail carries no category label, so it follows the conversation it belongs to
+    /// (see `categoryForSentEmail`).
     private func sortIntoCategoryFeeds(from defaultFeed: Feed, modelContext: ModelContext) throws {
         let dismissed = Set(UserDefaults.standard.stringArray(forKey: Self.dismissedCategoryFeedsKey) ?? [])
-
-        var emailsByCategory: [GmailCategory: [Email]] = [:]
-        for email in defaultFeed.emails {
-            guard let category = email.category, !dismissed.contains(category.rawValue) else { continue }
-            emailsByCategory[category, default: []].append(email)
-        }
-        guard !emailsByCategory.isEmpty else { return }
 
         let allFeeds = try modelContext.fetch(FetchDescriptor<Feed>())
         var categoryFeeds: [String: Feed] = [:]
@@ -249,6 +271,38 @@ final class AppState: ObservableObject {
                 categoryFeeds[label] = feed
             }
         }
+
+        var emailsByCategory: [GmailCategory: [Email]] = [:]
+        var uncategorizedSent: [Email] = []
+        for email in defaultFeed.emails {
+            let effectiveCategory: GmailCategory?
+            if let labeled = email.category {
+                effectiveCategory = labeled
+            } else if email.labelIds.contains("SENT") {
+                switch Self.categoryForSentEmail(email) {
+                case .category(let threadCategory):
+                    effectiveCategory = threadCategory
+                case .newConversation:
+                    uncategorizedSent.append(email)
+                    continue
+                case .uncategorizedThread:
+                    effectiveCategory = nil
+                }
+            } else {
+                effectiveCategory = nil
+            }
+            guard let category = effectiveCategory, !dismissed.contains(category.rawValue) else { continue }
+            emailsByCategory[category, default: []].append(email)
+        }
+
+        // Conversations you started that nobody has answered yet go to Primary, but
+        // only for accounts that use categories at all.
+        let usesCategories = !categoryFeeds.isEmpty || !emailsByCategory.isEmpty
+        if usesCategories && !dismissed.contains(GmailCategory.primary.rawValue) && !uncategorizedSent.isEmpty {
+            emailsByCategory[.primary, default: []].append(contentsOf: uncategorizedSent)
+        }
+        guard !emailsByCategory.isEmpty else { return }
+
         var nextSortOrder = (allFeeds.map(\.sortOrder).max() ?? 0) + 1
 
         // Walk categories in Gmail's tab order so new columns appear in that order
@@ -273,6 +327,28 @@ final class AppState: ObservableObject {
                 email.feedId = feed.id
             }
         }
+    }
+
+    private enum SentEmailCategory {
+        /// Another message in the conversation has this category.
+        case category(GmailCategory)
+        /// The conversation has only messages you sent.
+        case newConversation
+        /// The conversation has received mail without a category, so it stays in "All Mail".
+        case uncategorizedThread
+    }
+
+    /// Gmail only categorizes mail you receive, so a sent message takes the category
+    /// of the other messages in its thread.
+    private static func categoryForSentEmail(_ email: Email) -> SentEmailCategory {
+        let others = (email.thread?.emails ?? []).filter { $0.gmailMessageId != email.gmailMessageId }
+        if let category = others.lazy.compactMap(\.category).first {
+            return .category(category)
+        }
+        if others.allSatisfy({ $0.labelIds.contains("SENT") }) {
+            return .newConversation
+        }
+        return .uncategorizedThread
     }
 
     private func handleThreadGrouping(for email: Email, in modelContext: ModelContext) async {

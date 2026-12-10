@@ -16,6 +16,7 @@ Pending tasks and features for WunderMail.
 - [ ] **Add quick note to an email** - ASK USER FOR DETAILS
 
 ## Completed
+- [x] Each category column shows all of that category's mail: received, sent and archived
 - [x] Dragging a thread of emails to a feed does not associate ALL emails in the thread to the target feed (only the visible one)
 - [x] Email preview popover should display on the side and point to the selected email (currently mispositioned)
 - [x] Email preview popover should appear on hover instead of single click (must work with expanded threads too)

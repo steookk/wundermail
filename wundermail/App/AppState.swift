@@ -178,15 +178,19 @@ final class AppState: ObservableObject {
                     let email = GmailMessageParser.parseMessage(fullMessage)
                     modelContext.insert(email)
 
-                    // Assign email to the default feed
-                    if let defaultFeed = defaultFeed {
-                        email.feed = defaultFeed
-                        email.feedId = defaultFeed.id
-                        defaultFeed.emails.append(email)
-                    }
-
                     // Handle thread grouping
                     await handleThreadGrouping(for: email, in: modelContext)
+
+                    // A reply joins the column its conversation is already in, so it
+                    // stacks with the email it answers. Anything else starts in "All Mail"
+                    // and is sorted into category feeds below.
+                    if let feed = Self.feedOfConversation(for: email) ?? defaultFeed {
+                        email.feed = feed
+                        email.feedId = feed.id
+                        if !feed.emails.contains(where: { $0.gmailMessageId == messageId }) {
+                            feed.emails.append(email)
+                        }
+                    }
                 }
             }
 
@@ -219,11 +223,13 @@ final class AppState: ObservableObject {
     /// One query per Gmail category, with no `INBOX` filter, so archived mail of that
     /// category comes too. One query for sent mail, since Gmail doesn't put category
     /// labels on messages you send. One unfiltered query for everything else, which
-    /// stays in "All Mail". Spam and trash are excluded by Gmail by default.
+    /// stays in "All Mail". Gmail leaves trashed mail out of every query unless asked,
+    /// so one more query fetches it; deleted emails keep their category and show crossed out.
     private func listMessageIdsToSync(service: GmailService) async throws -> [String] {
         var labelQueries: [[String]] = [[]]
         labelQueries += GmailCategory.allCases.map { [$0.rawValue] }
         labelQueries.append(["SENT"])
+        labelQueries.append(["TRASH"])
 
         var seen = Set<String>()
         var messageIds: [String] = []
@@ -351,6 +357,17 @@ final class AppState: ObservableObject {
         return .uncategorizedThread
     }
 
+    /// The feed holding the newest other email of `email`'s conversation, unless that
+    /// is "All Mail" (mail there still gets sorted by category).
+    private static func feedOfConversation(for email: Email) -> Feed? {
+        let others = (email.thread?.emails ?? []).filter {
+            $0.gmailMessageId != email.gmailMessageId && $0.feed != nil
+        }
+        let newest = others.max { ($0.internalDate ?? .distantPast) < ($1.internalDate ?? .distantPast) }
+        guard let feed = newest?.feed, !feed.isDefault else { return nil }
+        return feed
+    }
+
     private func handleThreadGrouping(for email: Email, in modelContext: ModelContext) async {
         guard let threadId = email.threadId else { return }
 
@@ -428,30 +445,43 @@ final class AppState: ObservableObject {
         }
     }
 
+    /// Archives an email. It stays in its column, shown in grey.
     func archiveEmail(_ email: Email, modelContext: ModelContext) async {
         guard let service = gmailService else { return }
+        guard email.labelIds.contains("INBOX") else { return }
 
         do {
             try await service.modifyMessage(id: email.gmailMessageId, removeLabels: ["INBOX"])
+            email.labelIds.removeAll { $0 == "INBOX" }
             try modelContext.save()
         } catch {
             errorMessage = "Failed to archive: \(error.localizedDescription)"
         }
     }
 
+    /// Moves an email to the trash. It stays in its column, crossed out.
     func deleteEmail(_ email: Email, modelContext: ModelContext) async {
         guard let service = gmailService else { return }
+        guard !email.isTrashed else { return }
 
         do {
-            try await service.modifyMessage(id: email.gmailMessageId, addLabels: ["TRASH"])
-            modelContext.delete(email)
+            try await service.trashMessage(id: email.gmailMessageId)
+            email.labelIds.removeAll { $0 == "INBOX" }
+            email.labelIds.append("TRASH")
             try modelContext.save()
         } catch {
             errorMessage = "Failed to delete: \(error.localizedDescription)"
         }
     }
 
-    func sendEmail(to: [String], cc: [String], bcc: [String], subject: String, body: String) async throws {
+    func sendEmail(
+        to: [String],
+        cc: [String],
+        bcc: [String],
+        subject: String,
+        body: String,
+        threadId: String? = nil
+    ) async throws {
         guard let service = gmailService else {
             throw GmailError.notAuthenticated
         }
@@ -466,7 +496,8 @@ final class AppState: ObservableObject {
             cc: cc,
             bcc: bcc,
             subject: subject,
-            body: body
+            body: body,
+            threadId: threadId
         )
     }
 }

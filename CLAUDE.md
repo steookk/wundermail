@@ -72,6 +72,7 @@ WunderMail/
 │   └── Components/
 │       ├── StarIndicator.swift      # Star toggle button
 │       ├── TOBadge.swift            # "TO" recipient badge
+│       ├── SwipeToArchiveOrDelete.swift # Trackpad swipe to archive/delete
 │       └── ThreadCountBadge.swift   # Thread message count
 ├── Utilities/
 │   ├── EmailTransferable.swift      # Drag and drop data
@@ -442,6 +443,8 @@ Double-click expands to show all emails in the thread.
 - Deleting a category feed is remembered (UserDefaults `dismissedCategoryFeeds`) so sync doesn't recreate it
 - Each column holds all of its category's mail, not just the inbox. Sync runs one `messages.list` per category with no `INBOX` filter (so archived mail comes too), one for `SENT`, and one unfiltered for everything else
 - Gmail never puts category labels on mail you send, so a sent message takes the category of the other messages in its thread. A conversation you started that has no replies yet goes to Primary (only if the account uses categories)
+- New mail whose conversation already sits in a feed (other than "All Mail") joins that feed, so a reply stacks with the email it answers even if Gmail categorized it differently, or the user dragged the thread elsewhere
+- Trashed mail is synced too (one extra `TRASH` query) and stays in its column, crossed out. Archiving and deleting update the email's local labels instead of removing it
 
 ### 4. Offline-First with Manual Sync
 
@@ -475,6 +478,18 @@ WindowGroup("Email", for: String.self) { $emailId in
 ```
 
 Uses SwiftUI's `openWindow(value:)` to pass the email ID to a new window instance.
+
+### 6. Email Row States
+
+| State | How it's detected | Look |
+|-------|-------------------|------|
+| New | `UNREAD` label (`isRead == false`) | Bold sender and subject |
+| Read, in inbox | `INBOX` label | Default style |
+| Archived | no `INBOX`, not `SENT`/`TRASH`/`DRAFT` | Grey |
+| Deleted | `TRASH` label | Grey and crossed out |
+| Sent | `SENT` label | Paper plane icon before the sender |
+
+**Swipe actions (macOS):** after clicking an email, a two-finger trackpad swipe left archives it and a swipe right deletes it (a collapsed thread stack acts on the whole thread). Rows are in a `LazyVStack` and `.draggable`, so neither `.swipeActions` (List only) nor a mouse drag works. `SwipeToArchiveOrDelete.swift` watches trackpad scroll-wheel phases over the selected row with a local `NSEvent` monitor, claims a gesture only once it is clearly horizontal, and swallows it so the feed columns don't scroll sideways.
 
 ---
 

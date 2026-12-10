@@ -40,6 +40,11 @@ struct FeedColumnView: View {
                             .emailPreviewOnClick(email) {
                                 selectedEmail = email
                             }
+                            .swipeToArchiveOrDelete(
+                                isEnabled: selectedEmail?.gmailMessageId == email.gmailMessageId,
+                                onArchive: { archive([email]) },
+                                onDelete: { delete([email]) }
+                            )
                             .draggable(EmailTransferable(from: email))
                         }
 
@@ -134,6 +139,22 @@ struct FeedColumnView: View {
             }
             // Secondary sort by threadId for stable ordering
             return $0.threadId < $1.threadId
+        }
+    }
+
+    private func archive(_ emails: [Email]) {
+        Task {
+            for email in emails {
+                await appState.archiveEmail(email, modelContext: modelContext)
+            }
+        }
+    }
+
+    private func delete(_ emails: [Email]) {
+        Task {
+            for email in emails {
+                await appState.deleteEmail(email, modelContext: modelContext)
+            }
         }
     }
 

@@ -113,6 +113,23 @@ final class Email {
         return GmailCategory.allCases.first { labels.contains($0.rawValue) }
     }
 
+    /// Sent by the user. Gmail labels mail you send `SENT` and never `INBOX`.
+    var isSent: Bool {
+        labelIds.contains("SENT")
+    }
+
+    /// In the trash. Deleted emails stay visible, crossed out.
+    var isTrashed: Bool {
+        labelIds.contains("TRASH")
+    }
+
+    /// Received mail that was archived: no longer in the inbox, and not sent or deleted.
+    var isArchived: Bool {
+        let labels = labelIds
+        return !labels.contains("INBOX") && !labels.contains("SENT")
+            && !labels.contains("TRASH") && !labels.contains("DRAFT")
+    }
+
     var isUserRecipient: Bool {
         // This would be set based on the current user's email address
         false

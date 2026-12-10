@@ -105,6 +105,16 @@ actor GmailService {
         let _: GmailModifyResponse = try await performRequest(request: request)
     }
 
+    /// Moves a message to the trash (Gmail deletes it for good after 30 days).
+    func trashMessage(id: String) async throws {
+        let url = URL(string: "\(baseURL)/users/me/messages/\(id)/trash")!
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+
+        let _: GmailModifyResponse = try await performRequest(request: request)
+    }
+
     // MARK: - Send
 
     func sendMessage(
@@ -114,7 +124,8 @@ actor GmailService {
         bcc: [String] = [],
         subject: String,
         body: String,
-        inReplyTo: String? = nil
+        inReplyTo: String? = nil,
+        threadId: String? = nil
     ) async throws {
         let url = URL(string: "\(baseURL)/users/me/messages/send")!
 
@@ -152,7 +163,7 @@ actor GmailService {
             .replacingOccurrences(of: "/", with: "_")
             .replacingOccurrences(of: "=", with: "")
 
-        let sendRequest = GmailSendRequest(raw: base64url)
+        let sendRequest = GmailSendRequest(raw: base64url, threadId: threadId)
 
         var request = URLRequest(url: url)
         request.httpMethod = "POST"

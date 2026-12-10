@@ -19,10 +19,18 @@ struct EmailRowView: View {
             VStack(alignment: .leading, spacing: 4) {
                 // Top row: sender, badges, date
                 HStack(spacing: 6) {
+                    if email.isSent {
+                        Image(systemName: "paperplane.fill")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .help("Sent")
+                    }
+
                     Text(email.senderDisplayName)
                         .font(.subheadline)
-                        .fontWeight(email.isRead ? .regular : .semibold)
-                        .foregroundStyle(email.isRead ? .secondary : .primary)
+                        .fontWeight(titleWeight)
+                        .foregroundStyle(titleStyle)
+                        .strikethrough(email.isTrashed)
                         .lineLimit(1)
 
                     if email.isUserRecipient {
@@ -49,20 +57,39 @@ struct EmailRowView: View {
                 // Subject
                 Text(email.subject ?? "(No Subject)")
                     .font(.subheadline)
-                    .foregroundStyle(email.isRead ? .secondary : .primary)
+                    .fontWeight(titleWeight)
+                    .foregroundStyle(titleStyle)
+                    .strikethrough(email.isTrashed)
                     .lineLimit(1)
 
                 // Snippet
                 Text(email.snippet ?? "")
                     .font(.caption)
                     .foregroundStyle(.tertiary)
+                    .strikethrough(email.isTrashed)
                     .lineLimit(2)
             }
         }
+        .opacity(isDimmed ? 0.6 : 1)
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
         .background(isSelected ? Color.accentColor.opacity(0.15) : Color.clear)
         .contentShape(Rectangle())
+    }
+
+    // New (unread) mail is bold. Read mail still in the inbox uses the default style.
+    // Archived and deleted mail is grey, and deleted mail is also crossed out.
+
+    private var isDimmed: Bool {
+        email.isArchived || email.isTrashed
+    }
+
+    private var titleWeight: Font.Weight {
+        email.isRead ? .regular : .bold
+    }
+
+    private var titleStyle: HierarchicalShapeStyle {
+        isDimmed ? .secondary : .primary
     }
 
     private func toggleStar() {

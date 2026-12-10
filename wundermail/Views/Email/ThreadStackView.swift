@@ -1,6 +1,9 @@
 import SwiftUI
 
 struct ThreadStackView: View {
+    @EnvironmentObject var appState: AppState
+    @Environment(\.modelContext) private var modelContext
+
     let thread: EmailThread
     @Binding var selectedEmail: Email?
     @State private var isExpanded = false
@@ -50,6 +53,12 @@ struct ThreadStackView: View {
                 .emailPreviewOnClick(latestEmail) {
                     selectedEmail = latestEmail
                 }
+                // Swiping the collapsed stack archives or deletes the whole thread
+                .swipeToArchiveOrDelete(
+                    isEnabled: selectedEmail?.gmailMessageId == latestEmail.gmailMessageId,
+                    onArchive: { archive(thread.emails) },
+                    onDelete: { delete(thread.emails) }
+                )
                 // Dragging the collapsed stack moves the whole thread
                 .draggable(EmailTransferable(from: latestEmail, includesWholeThread: true))
             }
@@ -94,6 +103,11 @@ struct ThreadStackView: View {
                 .emailPreviewOnClick(email) {
                     selectedEmail = email
                 }
+                .swipeToArchiveOrDelete(
+                    isEnabled: selectedEmail?.gmailMessageId == email.gmailMessageId,
+                    onArchive: { archive([email]) },
+                    onDelete: { delete([email]) }
+                )
                 .draggable(EmailTransferable(from: email))
                 .padding(.leading, 12)
 
@@ -106,6 +120,22 @@ struct ThreadStackView: View {
         .background(Color(.textBackgroundColor))
         .clipShape(RoundedRectangle(cornerRadius: 8))
         .shadow(color: .black.opacity(0.1), radius: 4, y: 2)
+    }
+
+    private func archive(_ emails: [Email]) {
+        Task {
+            for email in emails {
+                await appState.archiveEmail(email, modelContext: modelContext)
+            }
+        }
+    }
+
+    private func delete(_ emails: [Email]) {
+        Task {
+            for email in emails {
+                await appState.deleteEmail(email, modelContext: modelContext)
+            }
+        }
     }
 
     private func openEmailInWindow(_ email: Email) {
@@ -128,5 +158,6 @@ struct ThreadStackView: View {
         }(),
         selectedEmail: .constant(nil)
     )
+    .environmentObject(AppState())
     .padding()
 }

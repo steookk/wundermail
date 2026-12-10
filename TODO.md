@@ -16,6 +16,12 @@ Pending tasks and features for WunderMail.
 - [ ] **Add quick note to an email** - ASK USER FOR DETAILS
 
 ## Completed
+- [x] Archived emails look grey
+- [x] Sent emails show a "sent" symbol
+- [x] Replies to a sent email stack in the sent email's thread instead of showing as standalone emails
+- [x] Deleted emails stay visible, crossed out
+- [x] New (unread) emails are bold; read emails still in the inbox use the default style
+- [x] After clicking an email, a two-finger swipe left archives it and a swipe right deletes it
 - [x] Each category column shows all of that category's mail: received, sent and archived
 - [x] Dragging a thread of emails to a feed does not associate ALL emails in the thread to the target feed (only the visible one)
 - [x] Email preview popover should display on the side and point to the selected email (currently mispositioned)

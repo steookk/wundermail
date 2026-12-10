@@ -92,6 +92,8 @@ struct GmailModifyResponse: Codable {
 // MARK: - Send Message Request
 struct GmailSendRequest: Codable {
     let raw: String
+    /// Adds the message to an existing conversation (for replies).
+    var threadId: String? = nil
 }
 
 // MARK: - OAuth Token Response

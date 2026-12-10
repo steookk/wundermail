@@ -165,7 +165,8 @@ struct ComposeWindowView: View {
                     cc: ccRecipients,
                     bcc: bccRecipients,
                     subject: subject,
-                    body: messageBody
+                    body: messageBody,
+                    threadId: replyTo?.threadId
                 )
                 dismiss()
             } catch {
